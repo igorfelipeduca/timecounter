@@ -131,6 +131,6 @@ struct Report {
         // Scalars, not Characters: "\r\n" is one Character and would slip past both checks.
         let value = value.unicodeScalars.first.map { "=+-@\t\r".unicodeScalars.contains($0) } == true ? "'" + value : value
         guard value.unicodeScalars.contains(where: { ";\"\n\r".unicodeScalars.contains($0) }) else { return value }
-        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 }

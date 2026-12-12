@@ -154,6 +154,7 @@ struct ImportTests {
         #expect(Report.csvField("1,50") == "1,50")
         #expect(Report.csvField("\r\n=1+1") == "\"'\r\n=1+1\"")
         #expect(Report.csvField("a\r\nb") == "\"a\r\nb\"")
+        #expect(Report.csvField("a\"\u{301};b") == "\"a\"\"\u{301};b\"")
     }
 
     @Test func importMergesByNameSetsRateOnNewProjectsAndSkipsWhatExists() throws {

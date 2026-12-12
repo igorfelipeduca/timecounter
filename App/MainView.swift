@@ -205,6 +205,8 @@ struct TrackingView: View {
                 }
             }
         }
+        // The window's list keeps a fixed row height and ignores the rows' own padding.
+        .environment(\.defaultMinListRowHeight, Zoom.size(32))
     }
 
     private func taskRow(_ task: TaskItem) -> some View {

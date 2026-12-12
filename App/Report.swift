@@ -125,7 +125,10 @@ struct Report {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Task names can come from Claude, so a leading `= + - @` gets a `'` and a spreadsheet shows it as text
+    /// instead of running it as a formula.
     static func csvField(_ value: String) -> String {
+        let value = value.first.map { "=+-@\t\r".contains($0) } == true ? "'" + value : value
         guard value.contains(where: { $0 == ";" || $0 == "\"" || $0 == "\n" }) else { return value }
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }

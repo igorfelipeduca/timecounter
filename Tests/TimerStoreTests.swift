@@ -147,6 +147,13 @@ struct ReportTests {
 
 @MainActor
 struct ImportTests {
+    @Test func csvFieldsNeverStartAFormula() {
+        #expect(Report.csvField("=HYPERLINK(\"x\")") == "\"'=HYPERLINK(\"\"x\"\")\"")
+        #expect(Report.csvField("@SUM(A1)") == "'@SUM(A1)")
+        #expect(Report.csvField("PIN-214 Tela de metas") == "PIN-214 Tela de metas")
+        #expect(Report.csvField("1,50") == "1,50")
+    }
+
     @Test func importMergesByNameSetsRateOnNewProjectsAndSkipsWhatExists() throws {
         let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let store = TimerStore(container: try ModelContainer(for: timeCounterSchema, configurations: config))

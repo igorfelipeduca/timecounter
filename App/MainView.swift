@@ -424,6 +424,7 @@ struct TreeRow: View {
                 .font(.zoomed(.subheadline).monospacedDigit())
                 .foregroundStyle(.secondary)
         }
+        .padding(.vertical, Theme.Space.xs)
     }
 }
 
@@ -451,6 +452,7 @@ struct TaskTreeRow: View {
                 .font(.zoomed(.subheadline).monospacedDigit())
                 .foregroundStyle(isRunning ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         }
+        .padding(.vertical, Theme.Space.xs)
         .onHover { hovering = $0 }
     }
 }

@@ -1,0 +1,85 @@
+import AppKit
+import SwiftData
+import SwiftUI
+
+@main
+struct TimeCounterApp: App {
+    private let container: ModelContainer
+    @State private var store: TimerStore
+
+    init() {
+        #if DEBUG
+        let snapshots = Snapshots.requestedDirectory
+        #else
+        let snapshots: URL? = nil
+        #endif
+        let config = snapshots == nil
+            ? ModelConfiguration(url: IPC.directory.appending(path: "TimeCounter.store"))
+            : ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        do {
+            container = try ModelContainer(for: timeCounterSchema, configurations: config)
+        } catch {
+            fatalError("Não consegui abrir os dados do TimeCounter: \(error)")
+        }
+        let store = TimerStore(container: container)
+        _store = State(initialValue: store)
+        #if DEBUG
+        if let snapshots {
+            Snapshots.render(to: snapshots)
+            return
+        }
+        #endif
+        store.startTicking()
+        store.startServer()
+        // The menu's ⌘+ needs Shift on most layouts; ⌘= is the same key without it.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.charactersIgnoringModifiers == "=" else { return event }
+            MainActor.assumeIsolated { Zoom.shared.step(1) }
+            return nil
+        }
+    }
+
+    var body: some Scene {
+        Window("TimeCounter", id: "main") {
+            MainView()
+                .zoomedRoot()
+                .environment(\.locale, ptBR)
+        }
+        .modelContainer(container)
+        .environment(store)
+        .defaultSize(width: 1000, height: 640)
+        .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Aumentar texto") { Zoom.shared.step(1) }
+                    .keyboardShortcut("+")
+                    .disabled(Zoom.shared.scale >= Zoom.range.upperBound)
+                Button("Diminuir texto") { Zoom.shared.step(-1) }
+                    .keyboardShortcut("-")
+                    .disabled(Zoom.shared.scale <= Zoom.range.lowerBound)
+                Button("Tamanho normal") { Zoom.shared.scale = 1 }
+                    .keyboardShortcut("0")
+                    .disabled(Zoom.shared.scale == 1)
+                Divider()
+            }
+        }
+
+        MenuBarExtra {
+            MenuBarView()
+                .zoomedRoot()
+                .environment(\.locale, ptBR)
+        } label: {
+            MenuBarLabel(store: store)
+        }
+        .menuBarExtraStyle(.window)
+        .modelContainer(container)
+        .environment(store)
+
+        Settings {
+            SettingsView()
+                .zoomedRoot()
+                .environment(\.locale, ptBR)
+        }
+        .environment(store)
+    }
+}

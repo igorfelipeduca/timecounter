@@ -1,0 +1,69 @@
+name: TimeCounter
+options:
+  bundleIdPrefix: duca
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 2P32Q6V8CU
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: YES
+targets:
+  TimeCounter:
+    type: application
+    platform: macOS
+    sources: [App, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: duca.TimeCounter
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: TimeCounter
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+    entitlements:
+      path: App/TimeCounter.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.duca.TimeCounter]
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.aps-environment: development
+    dependencies:
+      - target: TimeCounterCLI
+        embed: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+  TimeCounterCLI:
+    type: tool
+    platform: macOS
+    sources: [CLI, Shared]
+    settings:
+      base:
+        PRODUCT_NAME: timecounter
+        PRODUCT_MODULE_NAME: TimeCounterCLI
+        SKIP_INSTALL: YES
+  TimeCounterTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests
+      - Shared
+      - App/Models.swift
+      - App/TimerStore.swift
+      - App/CommandServer.swift
+      - App/Theme.swift
+      - App/Report.swift
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  TimeCounter:
+    build:
+      targets:
+        TimeCounter: all
+    test:
+      targets: [TimeCounterTests]

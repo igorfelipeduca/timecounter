@@ -1,0 +1,280 @@
+import Foundation
+import Observation
+import SwiftData
+
+/// Owns the single running timer. The menu bar, the window, the CLI and the Claude hooks all go through it.
+@Observable
+final class TimerStore {
+    let container: ModelContainer
+    var context: ModelContext { container.mainContext }
+    /// Ticks every second so elapsed times redraw.
+    var now = Date.now
+    /// Set when the idle auto-pause ended the last entry; cleared by the next start or stop.
+    var autoPaused: (task: TaskItem, at: Date)?
+    /// Why the CLI socket couldn't open; while set, Claude can't reach the app.
+    var serverError: String?
+    var idleMinutes: Int {
+        didSet { UserDefaults.standard.set(idleMinutes, forKey: "idleMinutes") }
+    }
+
+    @ObservationIgnored private var ticker: Timer?
+    @ObservationIgnored private var server: CommandServer?
+
+    init(container: ModelContainer) {
+        self.container = container
+        let saved = UserDefaults.standard.integer(forKey: "idleMinutes")
+        idleMinutes = saved > 0 ? saved : 10
+    }
+
+    func startTicking() {
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    func startServer(path: String = IPC.socketPath) {
+        do {
+            server = try CommandServer(path: path) { [weak self] request in
+                self?.handle(request) ?? Response(ok: false, message: "O TimeCounter está fechando")
+            }
+            serverError = nil
+        } catch {
+            serverError = "\(error)"
+            NSLog("TimeCounter: não consegui abrir o socket da CLI: \(error)")
+        }
+    }
+
+    func tick(at date: Date = .now) {
+        now = date
+        pauseIfIdle(at: date)
+    }
+
+    // MARK: - Queries
+
+    var running: TimeEntry? {
+        var descriptor = FetchDescriptor<TimeEntry>(
+            predicate: #Predicate { $0.end == nil },
+            sortBy: [SortDescriptor(\.start, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
+    }
+
+    /// The newest entry, running or finished.
+    var latest: TimeEntry? {
+        var descriptor = FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
+    }
+
+    var projects: [Project] {
+        (try? context.fetch(FetchDescriptor<Project>(sortBy: [SortDescriptor(\.name)]))) ?? []
+    }
+
+    /// The project whose folder contains `path`; the deepest folder wins.
+    func project(forFolder path: String) -> Project? {
+        let cwd = Self.normalized(path)
+        return projects
+            .compactMap { project in project.folderPath.map { (project, Self.normalized($0)) } }
+            .filter { cwd == $0.1 || cwd.hasPrefix($0.1 + "/") }
+            .max { $0.1.count < $1.1.count }?
+            .0
+    }
+
+    func project(named name: String) -> Project? {
+        projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private static func normalized(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    // MARK: - Actions
+
+    /// Stops whatever is running and starts `taskName` in `project`. With no name it continues the
+    /// project's last task, or creates "Geral". Named tasks are looked up, and created, in the folder of the
+    /// last task used: that's the current billing period.
+    @discardableResult
+    func start(task taskName: String?, in project: Project, source: EntrySource, at date: Date = .now) -> TimeEntry {
+        let name = taskName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let last = project.lastUsedTask
+        let task: TaskItem
+        if name.isEmpty {
+            task = last ?? makeTask("Geral", in: project)
+        } else {
+            task = project.taskList.first { $0.folder == last?.folder && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                ?? makeTask(name, in: project, folder: last?.folder)
+        }
+        return start(task, source: source, at: date)
+    }
+
+    @discardableResult
+    func start(_ task: TaskItem, source: EntrySource = .manual, at date: Date = .now) -> TimeEntry {
+        endRunning(at: date)
+        autoPaused = nil
+        let entry = TimeEntry(start: date, source: source, task: task)
+        if source == .claude { entry.lastActivity = date }
+        context.insert(entry)
+        save()
+        return entry
+    }
+
+    func toggle(_ task: TaskItem) {
+        if task.isRunning { stop() } else { start(task) }
+    }
+
+    func stop(at date: Date = .now) {
+        endRunning(at: date)
+        autoPaused = nil
+        save()
+    }
+
+    /// A Claude Code hook fired in `cwd`. Starts or keeps the timer of the project linked to that folder.
+    /// A manual timer on another project is left alone: only an explicit start replaces it.
+    @discardableResult
+    func heartbeat(cwd: String, at date: Date = .now) -> Response {
+        guard let project = project(forFolder: cwd) else {
+            return Response(ok: false, message: "A pasta \(cwd) não está ligada a nenhum projeto")
+        }
+        if let current = running {
+            if current.task?.project == project {
+                current.lastActivity = date
+                save()
+                return status()
+            }
+            if current.source == .manual {
+                return Response(ok: true, message: "Timer manual de outro projeto continua rodando", running: summary(current))
+            }
+        }
+        start(task: nil, in: project, source: .claude, at: date)
+        return status()
+    }
+
+    /// Ends a Claude-started entry at its last activity once the idle limit passes. An entry that never
+    /// saw activity after it started is deleted instead of saved with zero time.
+    func pauseIfIdle(at date: Date) {
+        guard let entry = running, entry.source == .claude else { return }
+        let last = entry.lastActivity ?? entry.start
+        guard date.timeIntervalSince(last) > TimeInterval(idleMinutes * 60) else { return }
+        if last > entry.start {
+            entry.end = last
+        } else {
+            context.delete(entry)
+        }
+        if let task = entry.task { autoPaused = (task, last) }
+        save()
+    }
+
+    func makeTask(_ name: String, in project: Project, folder: TaskFolder? = nil) -> TaskItem {
+        let task = TaskItem(name: name, project: project, folder: folder)
+        context.insert(task)
+        return task
+    }
+
+    func makeFolder(_ name: String, in project: Project) -> TaskFolder {
+        let folder = TaskFolder(name: name, project: project)
+        context.insert(folder)
+        return folder
+    }
+
+    private func endRunning(at date: Date) {
+        let open = (try? context.fetch(FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.end == nil }))) ?? []
+        for entry in open { entry.end = max(date, entry.start) }
+    }
+
+    func save() {
+        do { try context.save() } catch { NSLog("TimeCounter: erro ao salvar: \(error)") }
+    }
+
+    /// Adds finished entries, matching projects, folders and tasks by name (ignoring case). An entry whose task
+    /// already has one starting within a second of it is skipped, so importing the same history again adds nothing.
+    func importEntries(_ items: [ImportedEntry]) -> Response {
+        var projectsByName: [String: Project] = [:]
+        var foldersByName: [String: TaskFolder] = [:]
+        var tasksByName: [String: TaskItem] = [:]
+        var added = 0
+        var existing = 0
+        for item in items where item.end > item.start {
+            let projectKey = item.project.lowercased()
+            let project = projectsByName[projectKey] ?? self.project(named: item.project) ?? {
+                let created = Project(name: item.project, hourlyRate: item.hourlyRate ?? 0)
+                context.insert(created)
+                return created
+            }()
+            projectsByName[projectKey] = project
+            var folder: TaskFolder?
+            if let folderName = item.folder {
+                let folderKey = projectKey + "\n" + folderName.lowercased()
+                folder = foldersByName[folderKey]
+                    ?? project.folderList.first { $0.name.caseInsensitiveCompare(folderName) == .orderedSame }
+                    ?? makeFolder(folderName, in: project)
+                foldersByName[folderKey] = folder
+            }
+            let taskKey = [projectKey, item.folder?.lowercased() ?? "", item.task.lowercased()].joined(separator: "\n")
+            let task = tasksByName[taskKey]
+                ?? project.taskList.first { $0.folder == folder && $0.name.caseInsensitiveCompare(item.task) == .orderedSame }
+                ?? makeTask(item.task, in: project, folder: folder)
+            tasksByName[taskKey] = task
+            if task.entryList.contains(where: { abs($0.start.timeIntervalSince(item.start)) < 1 }) {
+                existing += 1
+                continue
+            }
+            context.insert(TimeEntry(start: item.start, end: item.end, source: .manual, task: task))
+            added += 1
+        }
+        save()
+        let imported = "Importei \(added) \(added == 1 ? "registro" : "registros")"
+        let skipped = existing == 1 ? ", 1 já estava no TimeCounter" : ", \(existing) já estavam no TimeCounter"
+        return Response(ok: true, message: imported + (existing > 0 ? skipped : ""))
+    }
+
+    // MARK: - CLI / MCP
+
+    func handle(_ request: Request) -> Response {
+        let source = EntrySource(rawValue: request.source ?? "") ?? .manual
+        switch request.command {
+        case .status:
+            return status()
+        case .heartbeat:
+            return heartbeat(cwd: request.cwd ?? "")
+        case .stop:
+            guard let current = running else { return Response(ok: true, message: "Nada estava contando") }
+            let task = current.task?.name ?? ""
+            stop()
+            return Response(ok: true, message: "Parei \(task) com \(current.duration(at: .now).short)")
+        case .importEntries:
+            return importEntries(request.entries ?? [])
+        case .projects:
+            let list = projects.map { project in
+                Response.ProjectSummary(name: project.name, folder: project.folderPath, tasks: project.taskList.map(\.name))
+            }
+            return Response(ok: true, message: list.isEmpty ? "Nenhum projeto ainda" : "", projects: list)
+        case .start:
+            let project = request.project.flatMap(project(named:)) ?? request.cwd.flatMap(project(forFolder:))
+            guard let project else {
+                let names = projects.map(\.name).joined(separator: ", ")
+                let what = request.project.map { "Não existe projeto chamado \($0)" }
+                    ?? "A pasta \(request.cwd ?? "") não está ligada a nenhum projeto"
+                return Response(ok: false, message: "\(what). Projetos: \(names.isEmpty ? "nenhum" : names)")
+            }
+            start(task: request.task, in: project, source: source)
+            return status()
+        }
+    }
+
+    func status() -> Response {
+        guard let current = running else { return Response(ok: true, message: "Nada contando agora") }
+        let info = summary(current)
+        let elapsed = current.duration(at: .now).short
+        return Response(ok: true, message: "Contando \(info.task) (\(info.project)) há \(elapsed)", running: info)
+    }
+
+    private func summary(_ entry: TimeEntry) -> Response.Running {
+        Response.Running(
+            project: entry.task?.project?.name ?? "",
+            task: entry.task?.name ?? "",
+            start: entry.start,
+            source: entry.sourceRaw
+        )
+    }
+}

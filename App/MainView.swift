@@ -113,6 +113,9 @@ struct TrackingView: View {
                     Text("Recentes").tag(true)
                 }
                 .pickerStyle(.segmented)
+                // The toolbar keeps its height at every zoom, so a large segmented control sits off-centre in it.
+                .controlSize(.regular)
+                .buttonBorderShape(.capsule)
                 .help("Recentes: tarefas com tempo nos últimos 30 dias")
             }
             ToolbarItem(placement: .navigation) {
@@ -134,10 +137,16 @@ struct TrackingView: View {
                 } label: {
                     Label("Adicionar registro", systemImage: "plus.circle")
                         .foregroundStyle(.tint)
+                        .imageScale(.large)
                 }
+                // The toolbar's own glass fits a lone icon narrower than tall at the large control size.
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.extraLarge)
                 .disabled(selectedTask == nil)
                 .help(selectedTask == nil ? "Escolha uma tarefa pra adicionar um registro" : "Adicionar registro")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(item: $projectEditor) { ProjectEditor(target: $0) }
         .sheet(item: $entryEditor) { EntryEditor(target: $0) }

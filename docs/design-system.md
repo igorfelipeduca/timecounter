@@ -88,6 +88,7 @@ Só o do sistema: o vidro reage ao ponteiro e se funde com os vizinhos, abrir po
 | Botões de vidro (`.glass`, `.glassProminent`) | sistema | sistema | sistema | sistema | não se aplica: o timer é local e instantâneo | não se aplica |
 
 Regras:
+- Item de toolbar com um ícone só fica redondo em qualquer zoom: esconde o vidro da toolbar (`.sharedBackgroundVisibility(.hidden)`) e usa o próprio `.glass` em `.circle`, `.extraLarge`. O seletor Todas/Recentes fica em `.regular` com seleção em `.capsule`, porque a toolbar não cresce com o zoom.
 - Uma ação principal (`.glassProminent`) por tela. Todo o resto é botão de vidro, item de toolbar ou de menu de contexto.
 - O botão de play/stop de cada tarefa aparece sempre na tarefa que está correndo; nas outras, aparece no hover. Ele também fica no menu de contexto e no atalho de teclado (espaço), pra não depender do mouse.
 - Toda ação de linha também fica no menu de contexto (clique direito).

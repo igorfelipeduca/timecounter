@@ -100,10 +100,10 @@ enum Snapshots {
 
     static func boards() -> [Board] {
         func popover(_ store: TimerStore, search: String = "") -> AnyView {
-            AnyView(MenuBarView(initialSearch: search).stored(store))
+            AnyView(MenuBarView(initialSearch: search).stored(store).zoomedRoot())
         }
         func window(_ store: TimerStore, _ screen: Screen = .tracking, _ detail: (any View)? = nil) -> AnyView {
-            AnyView(MainView(initialScreen: screen, boardDetail: detail.map { AnyView($0) }).stored(store))
+            AnyView(MainView(initialScreen: screen, boardDetail: detail.map { AnyView($0) }).stored(store).zoomedRoot())
         }
         func counting(_ store: TimerStore, minutes: Double = 25) -> TimerStore {
             let entry = store.start(store.latest!.task!, source: .claude, at: .now.addingTimeInterval(-minutes * 60))

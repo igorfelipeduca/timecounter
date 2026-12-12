@@ -118,6 +118,7 @@ struct ProjectEditor: View {
         }
         .padding(Theme.Space.xl)
         .frame(width: Zoom.size(520))
+        .zoomedControls()
         .confirmationDialog(
             "Apagar \(editing?.name ?? "") e \(editing?.total(at: store.now).short ?? "") registradas?",
             isPresented: $confirmingDelete

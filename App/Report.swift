@@ -134,3 +134,71 @@ struct Report {
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 }
+
+/// What the AIs spent in a period, per provider and model. Tokens are input plus output; cache reads and
+/// writes are kept apart because they run hundreds of times larger.
+struct AISummary {
+    struct Model: Identifiable {
+        let name: String
+        var tokens = 0
+        var cached = 0
+        var id: String { name }
+    }
+
+    struct Provider: Identifiable {
+        let name: String
+        var input = 0
+        var output = 0
+        var cached = 0
+        var models: [Model] = []
+        var id: String { name }
+        var tokens: Int { input + output }
+    }
+
+    /// Most tokens first.
+    let providers: [Provider]
+    /// Spent in folders no project claims, so no project's report can show it.
+    let unlinkedTokens: Int
+
+    var tokens: Int { providers.reduce(0) { $0 + $1.tokens } }
+    var cached: Int { providers.reduce(0) { $0 + $1.cached } }
+
+    /// Usage counts in the period of its day. `project` nil means every project.
+    init(usage: [AIUsage], interval: DateInterval, project: Project? = nil) {
+        var byName: [String: Provider] = [:]
+        var unlinked = 0
+        for row in usage where interval.start <= row.day && row.day < interval.end {
+            guard let owner = row.project else {
+                unlinked += row.inputTokens + row.outputTokens
+                continue
+            }
+            if let project, owner != project { continue }
+            var provider = byName[row.provider] ?? Provider(name: row.provider)
+            provider.input += row.inputTokens
+            provider.output += row.outputTokens
+            provider.cached += row.cachedTokens
+            if !row.model.isEmpty {
+                if let i = provider.models.firstIndex(where: { $0.name == row.model }) {
+                    provider.models[i].tokens += row.inputTokens + row.outputTokens
+                    provider.models[i].cached += row.cachedTokens
+                } else {
+                    provider.models.append(Model(name: row.model, tokens: row.inputTokens + row.outputTokens, cached: row.cachedTokens))
+                }
+            }
+            byName[row.provider] = provider
+        }
+        providers = byName.values
+            .map { provider in
+                var sorted = provider
+                sorted.models.sort { $0.tokens > $1.tokens }
+                return sorted
+            }
+            .sorted { ($0.tokens, $0.cached, $1.name) > ($1.tokens, $1.cached, $0.name) }
+        unlinkedTokens = unlinked
+    }
+}
+
+extension Int {
+    /// 2,4 mi · 481 mil · 640
+    var compact: String { formatted(.number.notation(.compactName).locale(ptBR)) }
+}

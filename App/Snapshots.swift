@@ -103,7 +103,7 @@ enum Snapshots {
             AnyView(MenuBarView(initialSearch: search).stored(store).zoomedRoot())
         }
         func window(_ store: TimerStore, _ screen: Screen = .tracking, _ detail: (any View)? = nil) -> AnyView {
-            AnyView(MainView(initialScreen: screen, boardDetail: detail.map { AnyView($0) }).stored(store).zoomedRoot())
+            AnyView(MainView(initialScreen: screen, boardDetail: detail.map { AnyView($0) }).stored(store).zoomedRoot(controls: false))
         }
         func counting(_ store: TimerStore, minutes: Double = 25) -> TimerStore {
             let entry = store.start(store.latest!.task!, source: .claude, at: .now.addingTimeInterval(-minutes * 60))
@@ -181,6 +181,21 @@ enum Snapshots {
             },
             Board(name: "04e-relatorios-vazio", size: windowSize, chrome: .window) {
                 window(real(), .reports, ReportView(scale: .week, anchor: nextWeek))
+            },
+            Board(name: "10a-ia-semana", size: windowSize, chrome: .window) { window(sample(), .reports) },
+            Board(name: "10b-ia-pastas-sem-projeto", size: windowSize, chrome: .window) {
+                window(real(), .reports, ReportView(scale: .month))
+            },
+            Board(name: "10c-ia-nenhuma-no-periodo", size: windowSize, chrome: .window) {
+                window(sample(), .reports, ReportView(scale: .month, anchor: monthsAgo(1)))
+            },
+            Board(name: "10d-ia-filtro-tarefa", size: windowSize, chrome: .window) {
+                let store = sample()
+                let task = store.projects.flatMap(\.taskList).first { $0.name.hasPrefix("PIN-214") }!
+                return window(store, .reports, ReportView(filter: .task(task)))
+            },
+            Board(name: "10e-ia-zoom-140", size: CGSize(width: windowSize.width * 1.4, height: windowSize.height * 1.4), chrome: .window, zoom: 1.4) {
+                window(sample(), .reports)
             },
             Board(name: "05a-editor-novo-projeto", size: CGSize(width: 520, height: 0)) {
                 AnyView(ProjectEditor(target: .new).stored(sample()))
@@ -387,6 +402,25 @@ enum SampleData {
         _ = task("Landing page", padaria, nil, [
             (day(4, 9, 0), day(4, 10, 30), .manual),
         ])
+
+        func usage(_ provider: String, _ model: String, _ daysAgo: Int, _ project: Project, input: Int, output: Int, cached: Int = 0, folder: String? = nil) {
+            let row = AIUsage(provider: provider, model: model, day: calendar.startOfDay(for: day(daysAgo, 12, 0)),
+                              folder: folder ?? project.folderPath ?? "", project: folder == nil ? project : nil)
+            row.inputTokens = input
+            row.outputTokens = output
+            row.cachedTokens = cached
+            context.insert(row)
+        }
+        usage("Claude Code", "claude-opus-5-5", 1, pinecrest, input: 1_840, output: 612_300, cached: 118_400_000)
+        usage("Claude Code", "claude-opus-5-5", 2, pinecrest, input: 960, output: 344_120, cached: 71_200_000)
+        usage("Claude Code", "claude-opus-5-5", 5, pinecrest, input: 1_210, output: 401_880, cached: 88_900_000)
+        usage("Claude Code", "claude-haiku-5-5", 1, pinecrest, input: 3_400, output: 61_200, cached: 940_000)
+        usage("Codex", "gpt-5-codex", 2, pinecrest, input: 318_400, output: 52_700, cached: 1_260_000)
+        usage("Cursor", "", 3, pinecrest, input: 85_000, output: 0)
+        usage("Claude Code", "claude-sonnet-5-5", 0, greenfield, input: 2_100, output: 228_400, cached: 39_800_000)
+        usage("Claude Code", "claude-sonnet-5-5", 1, greenfield, input: 1_300, output: 196_900, cached: 31_100_000)
+        usage("Windsurf Cascade Enterprise", "", 4, padaria, input: 0, output: 0)
+        usage("Claude Code", "claude-opus-5-5", 1, pinecrest, input: 700, output: 152_000, cached: 30_400_000, folder: "/Users/you/Projects/scratch")
 
         let running = TimeEntry(start: now.addingTimeInterval(-(85 * 60 + 7)), source: .claude, task: metas)
         running.lastActivity = now

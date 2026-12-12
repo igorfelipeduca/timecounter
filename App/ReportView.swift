@@ -8,6 +8,7 @@ struct ReportView: View {
     @Environment(TimerStore.self) private var store
     @Environment(\.modelContext) private var context
     @Query(sort: \TimeEntry.start) private var entries: [TimeEntry]
+    @Query(sort: \AIUsage.day) private var usage: [AIUsage]
     @State private var scale: ReportScale
     @State private var anchor: Date
     @State private var customStart: Date
@@ -37,6 +38,7 @@ struct ReportView: View {
         let interval = scale.interval(anchor: anchor, custom: customStart...max(customStart, customEnd))
         let periodEntries = entries.filter { interval.start <= $0.start && $0.start < interval.end }
         let report = Report(entries: periodEntries.filter(matchesFilter), interval: interval, now: now)
+        let ai = AISummary(usage: usage, interval: interval, project: filterProject)
         let range = "\(interval.start.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(ptBR))) a \(interval.end.addingTimeInterval(-1).formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(ptBR)))"
 
         ScrollView {
@@ -71,6 +73,9 @@ struct ReportView: View {
                     .padding(.horizontal, Theme.Space.xl)
                     .padding(.vertical, Theme.Space.l)
                 Divider()
+                if !report.entries.isEmpty || !ai.providers.isEmpty {
+                    AIUsageCard(summary: ai, wholeProject: wholeProject, unlinkedTokens: filter == nil ? ai.unlinkedTokens : nil)
+                }
                 if report.entries.isEmpty {
                     EmptyState(
                         title: "Nada registrado entre \(range)",
@@ -102,12 +107,14 @@ struct ReportView: View {
                 .inspectorColumnWidth(min: 220, ideal: 250, max: 340)
         }
         .navigationTitle("Relatórios")
+        .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Picker("Período", selection: $scale) {
                     ForEach(ReportScale.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
                 .fixedSize()
             }
             ToolbarItem(placement: .primaryAction) {
@@ -117,14 +124,21 @@ struct ReportView: View {
                 } label: {
                     Label("Exportar", systemImage: "square.and.arrow.up")
                         .foregroundStyle(.tint)
+                        .toolbarMenuCircle()
                 }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .disabled(report.entries.isEmpty)
                 .help("Exportar CSV ou PDF")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Button("Tarefas e resumo", systemImage: "sidebar.right") { showInspector.toggle() }
+                    .toolbarCircle()
                     .help("Mostrar ou esconder tarefas e resumo")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .onChange(of: scale) { if scale == .custom { pickingDates = true } }
         .sheet(item: $entryEditor) { EntryEditor(target: $0) }
@@ -150,6 +164,23 @@ struct ReportView: View {
         }
         .padding(Theme.Space.l)
         .frame(width: Zoom.size(280))
+    }
+
+    private var filterProject: Project? {
+        switch filter {
+        case let .project(project): project
+        case let .folder(folder): folder.project
+        case let .task(task): task.project
+        case nil: nil
+        }
+    }
+
+    /// The project's name when the report is narrowed to one of its folders or tasks, whose AI use isn't counted apart.
+    private var wholeProject: String? {
+        switch filter {
+        case .folder, .task: filterProject?.name
+        default: nil
+        }
     }
 
     private func matchesFilter(_ entry: TimeEntry) -> Bool {
@@ -269,7 +300,7 @@ struct ReportChart: View {
                 amount: entries.amount(at: now) ?? 0
             )
         }
-        .sorted { $0.bar < $1.bar }
+        .sorted(by: Self.stackOrder)
         let bars = Dictionary(grouping: segments, by: \.bar)
 
         Chart {
@@ -358,6 +389,13 @@ struct ReportChart: View {
         }
     }
 
+    /// Same stacking order on every launch, so a project keeps its place in the bar.
+    private static func stackOrder(_ a: Segment, _ b: Segment) -> Bool {
+        let left: (Date, String, String) = (a.bar, a.task.project?.name ?? "", a.task.name)
+        let right: (Date, String, String) = (b.bar, b.task.project?.name ?? "", b.task.name)
+        return left < right
+    }
+
     private func value(_ seconds: TimeInterval, _ amount: Decimal) -> Double {
         showMoney ? NSDecimalNumber(decimal: amount).doubleValue : seconds / 3600
     }
@@ -408,6 +446,7 @@ struct ReportInspector: View {
                     Image(systemName: "brazilianrealsign").tag(true).accessibilityLabel("Valor")
                 }
                 .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
                 .labelsHidden()
                 .fixedSize()
                 .help("Mostrar horas ou valor")

@@ -23,14 +23,14 @@
 
 ## What it does
 
-- **Menu bar timer.** The clock is always visible. Open it to see what's running, search tasks, restart a recent one and check today's, this week's and this month's totals.
+- **Menu bar timer.** The clock is always visible, and the app lives there, with no Dock icon. Open it to see what's running, search tasks, restart a recent one, check today's, this week's and this month's totals, or open the main window.
 - **One month at a time.** The tracking window shows a month: ‹ and › move between months, and every total in the tree and the entries list is for that month. Tasks stay in their project, so there's no need for a folder per month.
 - **Projects › folders › tasks.** Each project has an hourly rate. Folders are optional, for sprints or anything else, and can override the rate and the colour or be marked non-billable.
 - **Money as you go.** Every entry shows what it's worth, and every day, week and project shows its total.
 - **Timeline.** A week calendar of everything you tracked, with the running entry drawn live.
 - **Reports.** Day, week, month, year or a custom range, as a chart plus a breakdown by project, folder and task. Export to CSV or PDF.
 - **Claude Code integration.** Hooks start the timer when you send a prompt and stop it after a few idle minutes. An MCP server lets Claude name the task it's working on, so entries come out labelled.
-- **AI usage per project.** TimeCounter reads the tokens Claude Code and Codex spend from their session logs and adds them up per project, day and model. Other agents, like Cursor, report theirs with `timecounter usage`.
+- **AI usage per project.** TimeCounter reads the tokens Claude Code and Codex spend from their session logs and adds them up per project, day and model. Other agents, like Cursor, report theirs with `timecounter usage`. Reports show each AI with its models and tokens for the period.
 - **A skill for your agents.** Setup writes a `timecounter` skill into the global skills folder of Claude Code, Codex and Cursor, so any of them knows how to start and stop the timer and report its tokens.
 - **Text size.** ⌘+ and ⌘− scale the window and the menu bar popover, ⌘0 resets.
 - **Light and dark**, accent colour, increased contrast and reduced transparency all follow the system.
@@ -48,7 +48,7 @@ The interface is in Brazilian Portuguese and amounts are in reais (R$).
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/reports.png" alt="Weekly report with a chart and the task breakdown">
+  <img src="docs/screenshots/reports.png" alt="Weekly report with a chart, the AI usage card and the task breakdown">
 </p>
 
 <p align="center">

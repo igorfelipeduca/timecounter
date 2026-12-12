@@ -41,17 +41,41 @@ extension Font {
 }
 
 extension View {
-    /// Default text and control size for a window or popover at the current zoom.
-    func zoomedRoot() -> some View {
-        let scale = Zoom.shared.scale
-        return font(.zoomed(.body))
-            .controlSize(scale >= 1.3 ? .large : .regular)
+    /// Default text size for a window or popover at the current zoom, and its control size unless `controls`
+    /// is false. The main window passes false and sizes its content with `zoomedControls()` instead, because
+    /// its toolbar keeps the same height at every zoom and large controls come out taller than round in it.
+    func zoomedRoot(controls: Bool = true) -> some View {
+        font(.zoomed(.body))
+            .controlSize(controls && Zoom.shared.scale >= 1.3 ? .large : .regular)
+    }
+
+    /// A toolbar button with only an icon: its own glass circle. The toolbar's shared glass draws a lone icon
+    /// taller than wide, so the item that holds it hides that background with `.sharedBackgroundVisibility(.hidden)`.
+    func toolbarCircle() -> some View {
+        buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.extraLarge)
+    }
+
+    /// The same circle for a toolbar menu, which ignores button styles. Goes on the menu's label.
+    func toolbarMenuCircle() -> some View {
+        labelStyle(.iconOnly)
+            .frame(width: Theme.toolbarCircle, height: Theme.toolbarCircle)
+            .contentShape(.circle)
+            .glassEffect(.regular.interactive(), in: .circle)
+    }
+
+    /// Control size for content at the current zoom. Goes before a screen's `.toolbar`, so the toolbar stays regular.
+    func zoomedControls() -> some View {
+        controlSize(Zoom.shared.scale >= 1.3 ? .large : .regular)
     }
 }
 
 /// Design tokens from docs/design-system.md. Views use these roles, never raw values.
 enum Theme {
     static let popoverWidth: CGFloat = 300
+    /// Diameter of an `.extraLarge` glass circle, which toolbar menus copy.
+    static let toolbarCircle: CGFloat = 36
     static let rowRadius: CGFloat = 10
     static let cardRadius: CGFloat = 16
     /// Behind the popover's player, so it reads as its own band.
@@ -60,6 +84,8 @@ enum Theme {
     static let cardFill = Color.primary.opacity(0.045)
     /// Hairlines between entries and around the timeline grid.
     static let hairline = Color.primary.opacity(0.08)
+    /// Bars that compare amounts inside a card, like each AI's share of the tokens.
+    static let shareFill = Color.accentColor.opacity(0.5)
     /// Width of the coloured bar beside an entry or timeline block.
     static let barWidth: CGFloat = 2.5
 

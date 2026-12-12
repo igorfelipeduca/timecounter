@@ -46,7 +46,7 @@ struct TimeCounterApp: App {
     var body: some Scene {
         Window("TimeCounter", id: "main") {
             MainView()
-                .zoomedRoot()
+                .zoomedRoot(controls: false)
                 .environment(\.locale, ptBR)
         }
         .modelContainer(container)

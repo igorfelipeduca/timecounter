@@ -65,6 +65,7 @@ struct TimelineScreen: View {
         .background(.background)
         .overlay(alignment: .bottomLeading) { zoomButtons }
         .navigationTitle("Linha do tempo")
+        .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Picker("Escala", selection: $scale) {
@@ -72,6 +73,7 @@ struct TimelineScreen: View {
                     Text("Semana").tag(Scale.week)
                 }
                 .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
             }
         }
         .sheet(item: $entryEditor) { EntryEditor(target: $0) }

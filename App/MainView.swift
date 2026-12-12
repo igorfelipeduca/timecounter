@@ -8,6 +8,7 @@ enum Screen: Hashable {
 /// Main window: Rastreamento, Linha do tempo and Relatórios in the sidebar, with the player at its bottom.
 struct MainView: View {
     @State private var screen: Screen?
+    @State private var columns = NavigationSplitViewVisibility.all
     /// The snapshot boards put a screen in a given state here; the app leaves it nil.
     private let boardDetail: AnyView?
 
@@ -17,14 +18,16 @@ struct MainView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             List(selection: $screen) {
                 Label("Rastreamento", systemImage: "play.square.stack").tag(Screen.tracking).font(.zoomed(.body))
                 Label("Linha do tempo", systemImage: "calendar.day.timeline.left").tag(Screen.timeline).font(.zoomed(.body))
                 Label("Relatórios", systemImage: "chart.bar.xaxis").tag(Screen.reports).font(.zoomed(.body))
             }
-            .navigationSplitViewColumnWidth(min: Zoom.size(170), ideal: Zoom.size(190), max: Zoom.size(240))
+            .toolbar(removing: .sidebarToggle)
             .safeAreaInset(edge: .bottom) { MiniPlayer() }
+            .zoomedControls()
+            .navigationSplitViewColumnWidth(min: Zoom.size(170), ideal: Zoom.size(190), max: Zoom.size(240))
         } detail: {
             if let boardDetail {
                 boardDetail
@@ -35,6 +38,16 @@ struct MainView: View {
                 case .reports: ReportView()
                 }
             }
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button("Barra lateral", systemImage: "sidebar.left") {
+                    withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
+                }
+                .toolbarCircle()
+                .help(columns == .detailOnly ? "Mostrar barra lateral" : "Ocultar barra lateral")
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
         .frame(minWidth: Zoom.size(940), minHeight: Zoom.size(520))
     }
@@ -139,6 +152,7 @@ struct TrackingView: View {
         }
         .navigationTitle("Registros")
         .navigationSubtitle(subtitle)
+        .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Picker("Mostrar", selection: $withTimeOnly) {
@@ -146,8 +160,6 @@ struct TrackingView: View {
                     Text("Com tempo").tag(true)
                 }
                 .pickerStyle(.segmented)
-                // The toolbar keeps its height at every zoom, so a large segmented control sits off-centre in it.
-                .controlSize(.regular)
                 .buttonBorderShape(.capsule)
                 .help("Com tempo: só as tarefas com registros no mês")
             }
@@ -161,21 +173,22 @@ struct TrackingView: View {
                 } label: {
                     Label("Novo", systemImage: "plus")
                         .foregroundStyle(.tint)
+                        .toolbarMenuCircle()
                 }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .help("Novo projeto, pasta ou tarefa")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     if case let .task(task) = selection { entryEditor = .new(task) }
                 } label: {
                     Label("Adicionar registro", systemImage: "plus.circle")
                         .foregroundStyle(.tint)
-                        .imageScale(.large)
                 }
-                // The toolbar's own glass fits a lone icon narrower than tall at the large control size.
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(.extraLarge)
+                .toolbarCircle()
                 .disabled(selectedTask == nil)
                 .help(selectedTask == nil ? "Escolha uma tarefa pra adicionar um registro" : "Adicionar registro")
             }
@@ -595,6 +608,7 @@ struct EntryEditor: View {
         }
         .padding(Theme.Space.xl)
         .frame(width: Zoom.size(420))
+        .zoomedControls()
     }
 
     private func save(entry: TimeEntry?, task: TaskItem?, isRunning: Bool) {

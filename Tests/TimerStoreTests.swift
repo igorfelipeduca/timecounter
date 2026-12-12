@@ -281,4 +281,37 @@ struct UsageTests {
         #expect(cursor.ok)
         #expect(try store.context.fetch(FetchDescriptor<AIUsage>()).contains { $0.provider == "Cursor" && $0.inputTokens == 1200 })
     }
+
+    @Test func summaryGroupsByAIAndModelAndKeepsUnlinkedApart() throws {
+        let store = TimerStore(container: try ModelContainer(for: timeCounterSchema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        let pinecrest = Project(name: "Pinecrest"), greenfield = Project(name: "Greenfield")
+        let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+        func row(_ provider: String, _ model: String, _ project: Project?, _ input: Int, _ output: Int, cached: Int = 0, day: Date = day) {
+            let usage = AIUsage(provider: provider, model: model, day: day, folder: "/x", project: project)
+            usage.inputTokens = input
+            usage.outputTokens = output
+            usage.cachedTokens = cached
+            store.context.insert(usage)
+        }
+        row("Claude Code", "opus", pinecrest, 10, 90, cached: 5_000)
+        row("Claude Code", "haiku", pinecrest, 5, 15)
+        row("Claude Code", "opus", greenfield, 0, 200)
+        row("Codex", "gpt", pinecrest, 300, 50)
+        row("Cursor", "", pinecrest, 0, 0)
+        row("Claude Code", "opus", nil, 1, 9)
+        row("Claude Code", "opus", pinecrest, 1_000, 0, day: day.addingTimeInterval(86_400 * 8))
+        let usage = try store.context.fetch(FetchDescriptor<AIUsage>())
+        let week = DateInterval(start: day, duration: 7 * 86_400)
+
+        let all = AISummary(usage: usage, interval: week)
+        #expect(all.providers.map(\.name) == ["Codex", "Claude Code", "Cursor"])
+        #expect(all.providers[1].tokens == 320)
+        #expect(all.providers[1].models.map(\.name) == ["opus", "haiku"])
+        #expect(all.cached == 5_000)
+        #expect(all.unlinkedTokens == 10)
+
+        let one = AISummary(usage: usage, interval: week, project: greenfield)
+        #expect(one.providers.map(\.name) == ["Claude Code"])
+        #expect(one.tokens == 200)
+    }
 }

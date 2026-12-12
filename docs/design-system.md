@@ -26,6 +26,7 @@ Vidro é a camada de controles e do que flutua por cima do conteúdo, nunca o co
 | `card-fill` | `Theme.cardFill` = `.primary` 4,5% | Cartões de linhas: registros do dia, tarefas recentes, totais do popover |
 | `band-fill` | `Theme.bandFill` = `.primary` 6% | Cartão do player no topo do popover |
 | `hairline` | `Theme.hairline` = `.primary` 8% | Grade da linha do tempo, divisória do total do período |
+| `share-fill` | `Theme.shareFill` = cor de destaque 50% | Barras que comparam valores dentro de um cartão, como a parte de cada IA nos tokens |
 | `button` | `.buttonStyle(.glass)` | Todo botão secundário |
 | `primary` | `.buttonStyle(.glassProminent)` = vidro na cor de destaque | A ação principal de um estado vazio ou folha (Novo projeto, Abrir TimeCounter, Salvar). Na toolbar, ações são ícones em `.tint` sem vidro azul |
 | `action` | `.foregroundStyle(.tint)` no ícone | Play/pausa de todo player e lista, "+", Adicionar registro e Exportar na toolbar: sempre azuis, parados ou não |
@@ -88,7 +89,8 @@ Só o do sistema: o vidro reage ao ponteiro e se funde com os vizinhos, abrir po
 | Botões de vidro (`.glass`, `.glassProminent`) | sistema | sistema | sistema | sistema | não se aplica: o timer é local e instantâneo | não se aplica |
 
 Regras:
-- Item de toolbar com um ícone só fica redondo em qualquer zoom: esconde o vidro da toolbar (`.sharedBackgroundVisibility(.hidden)`) e usa o próprio `.glass` em `.circle`, `.extraLarge`. O seletor Todas/Recentes fica em `.regular` com seleção em `.capsule`, porque a toolbar não cresce com o zoom.
+- A toolbar não cresce com o zoom, então os controles dela ficam sempre no tamanho normal: cada tela aplica `zoomedControls()` no conteúdo antes do `.toolbar`, e a janela principal usa `zoomedRoot(controls: false)`.
+- Todo item de toolbar com um ícone só é um círculo de vidro próprio, de 36pt: o item esconde o vidro compartilhado (`.sharedBackgroundVisibility(.hidden)`), botões usam `toolbarCircle()` e menus, que ignoram estilo de botão, usam `toolbarMenuCircle()` no rótulo, sem a setinha. O botão da barra lateral é do app, no lugar do do sistema, pra ter a mesma forma. Todo seletor segmentado (Todas/Com tempo, período dos Relatórios, Dia/Semana da Linha do tempo, horas/R$ do painel) tem seleção em `.capsule`; os da toolbar ficam em `.regular`, porque a toolbar não cresce com o zoom.
 - Uma ação principal (`.glassProminent`) por tela. Todo o resto é botão de vidro, item de toolbar ou de menu de contexto.
 - O botão de play/stop de cada tarefa aparece sempre na tarefa que está correndo; nas outras, aparece no hover. Ele também fica no menu de contexto e no atalho de teclado (espaço), pra não depender do mouse.
 - Toda ação de linha também fica no menu de contexto (clique direito).
@@ -112,3 +114,4 @@ Legenda, exemplos e matriz de estados de cada peça ficam na galeria (`App/Galle
 | Linha do período (‹ • › e total) | nas pranchas 03, 04 e 09 (Rastreamento por mês) | `App/TimelineScreen.swift` › `PeriodHeader`, `PeriodTotal` | feito |
 | Cor do projeto (uma fileira, ou 6 por fileira no editor de pasta) | Galeria › Cor do projeto | `App/Components.swift` › `ProjectColorPicker` | feito |
 | Editor de pasta (balão na linha da pasta: nome, projeto, cor, cobrança, valor por hora; muda na hora, sem Salvar) | pranchas 07a a 07d | `App/FolderEditor.swift` › `FolderEditor` | feito |
+| Cartão de uso de IA (cabeçalho como o do dia; uma linha por IA com modelos, barra `share-fill` e tokens; cache só no cabeçalho) | pranchas 10a a 10e | `App/AIUsageCard.swift` › `AIUsageCard` | feito |

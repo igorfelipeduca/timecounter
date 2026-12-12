@@ -109,6 +109,6 @@ Legenda, exemplos e matriz de estados de cada peça ficam na galeria (`App/Galle
 | Linha de registro (dentro do cartão do dia; a pasta some quando repete a de cima) | Galeria › Linha de registro | `App/Components.swift` › `EntryLine` | feito |
 | Cabeçalho do dia e cartão do dia | Galeria › Cabeçalho do dia | `App/Components.swift` › `DayHeader`, `EntriesList` | feito |
 | Bloco da linha do tempo | Galeria › Bloco da linha do tempo | `App/TimelineScreen.swift` › `TimelineBlock` | feito |
-| Linha do período (‹ • › e total) | nas pranchas 03 e 04 | `App/TimelineScreen.swift` › `PeriodHeader`, `PeriodTotal` | feito |
+| Linha do período (‹ • › e total) | nas pranchas 03, 04 e 09 (Rastreamento por mês) | `App/TimelineScreen.swift` › `PeriodHeader`, `PeriodTotal` | feito |
 | Cor do projeto (uma fileira, ou 6 por fileira no editor de pasta) | Galeria › Cor do projeto | `App/Components.swift` › `ProjectColorPicker` | feito |
 | Editor de pasta (balão na linha da pasta: nome, projeto, cor, cobrança, valor por hora; muda na hora, sem Salvar) | pranchas 07a a 07d | `App/FolderEditor.swift` › `FolderEditor` | feito |

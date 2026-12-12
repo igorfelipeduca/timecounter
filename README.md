@@ -24,7 +24,8 @@
 ## What it does
 
 - **Menu bar timer.** The clock is always visible. Open it to see what's running, search tasks, restart a recent one and check today's, this week's and this month's totals.
-- **Projects › folders › tasks.** Group work by client and by month, sprint or anything else. Each project has an hourly rate. A folder can override the rate and the colour, or be marked non-billable.
+- **One month at a time.** The tracking window shows a month: ‹ and › move between months, and every total in the tree and the entries list is for that month. Tasks stay in their project, so there's no need for a folder per month.
+- **Projects › folders › tasks.** Each project has an hourly rate. Folders are optional, for sprints or anything else, and can override the rate and the colour or be marked non-billable.
 - **Money as you go.** Every entry shows what it's worth, and every day, week and project shows its total.
 - **Timeline.** A week calendar of everything you tracked, with the running entry drawn live.
 - **Reports.** Day, week, month, year or a custom range, as a chart plus a breakdown by project, folder and task. Export to CSV or PDF.

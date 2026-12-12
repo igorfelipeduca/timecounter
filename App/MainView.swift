@@ -65,10 +65,14 @@ struct TrackingView: View {
     @Query(sort: \Project.name) private var projects: [Project]
     @Query(sort: \TimeEntry.start, order: .reverse) private var entries: [TimeEntry]
     @State private var selection: TreeItem?
-    @State private var recentOnly = false
+    @State private var withTimeOnly: Bool
+    /// Any day of the month on screen.
+    @State private var month: Date
 
-    init(initialSelection: TreeItem? = nil) {
+    init(initialSelection: TreeItem? = nil, month: Date = .now, withTimeOnly: Bool = false) {
         _selection = State(initialValue: initialSelection)
+        _month = State(initialValue: month)
+        _withTimeOnly = State(initialValue: withTimeOnly)
     }
 
     @State private var collapsedProjects: Set<PersistentIdentifier> = []
@@ -80,7 +84,25 @@ struct TrackingView: View {
     @State private var newName = ""
     @State private var deleting: TreeItemOrEntry?
 
-    private var recentStart: Date { store.now.addingTimeInterval(-30 * 86_400) }
+    private var monthInterval: DateInterval { ReportScale.month.interval(anchor: month, custom: month...month) }
+    private var isCurrentMonth: Bool { monthInterval.start <= store.now && store.now < monthInterval.end }
+    /// "dezembro", for sentences.
+    private var monthName: String { month.formatted(.dateTime.month(.wide).locale(ptBR)) }
+
+    /// Same rule as reports: an entry counts whole in the month where it started.
+    private var monthEntries: [TimeEntry] {
+        let interval = monthInterval
+        return entries.filter { interval.start <= $0.start && $0.start < interval.end }
+    }
+
+    /// Seconds per task in the month on screen.
+    private var monthTotals: [PersistentIdentifier: TimeInterval] {
+        let now = store.now
+        return monthEntries.reduce(into: [:]) { totals, entry in
+            guard let id = entry.task?.persistentModelID else { return }
+            totals[id, default: 0] += entry.duration(at: now)
+        }
+    }
 
     var body: some View {
         Group {
@@ -94,13 +116,24 @@ struct TrackingView: View {
                         .buttonStyle(.glassProminent)
                 }
             } else {
-                // A fixed tree keeps sidebar + tree + entries inside the window's minimum width.
-                HStack(spacing: 0) {
-                    tree
-                        .frame(width: Zoom.size(300))
+                VStack(spacing: 0) {
+                    PeriodHeader(
+                        title: ReportScale.month.title(monthInterval),
+                        onPrevious: { moveMonth(-1) },
+                        onToday: { month = store.now },
+                        onNext: { moveMonth(1) }
+                    ) {
+                        PeriodTotal(amount: shownEntries.amount(at: store.now), seconds: shownEntries.reduce(0) { $0 + $1.duration(at: store.now) })
+                    }
                     Divider()
-                    entriesPane
-                        .frame(minWidth: Zoom.size(440))
+                    // A fixed tree keeps sidebar + tree + entries inside the window's minimum width.
+                    HStack(spacing: 0) {
+                        tree
+                            .frame(width: Zoom.size(300))
+                        Divider()
+                        entriesPane
+                            .frame(minWidth: Zoom.size(440))
+                    }
                 }
             }
         }
@@ -108,15 +141,15 @@ struct TrackingView: View {
         .navigationSubtitle(subtitle)
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Picker("Mostrar", selection: $recentOnly) {
+                Picker("Mostrar", selection: $withTimeOnly) {
                     Text("Todas").tag(false)
-                    Text("Recentes").tag(true)
+                    Text("Com tempo").tag(true)
                 }
                 .pickerStyle(.segmented)
                 // The toolbar keeps its height at every zoom, so a large segmented control sits off-centre in it.
                 .controlSize(.regular)
                 .buttonBorderShape(.capsule)
-                .help("Recentes: tarefas com tempo nos últimos 30 dias")
+                .help("Com tempo: só as tarefas com registros no mês")
             }
             ToolbarItem(placement: .navigation) {
                 Menu {
@@ -168,15 +201,17 @@ struct TrackingView: View {
     // MARK: Tree
 
     private var tree: some View {
-        let now = store.now
+        let totals = monthTotals
+        func total(_ tasks: [TaskItem]?) -> TimeInterval { (tasks ?? []).reduce(0) { $0 + (totals[$1.persistentModelID] ?? 0) } }
+        let shownProjects = projects.filter { !withTimeOnly || hasTime($0.tasks ?? [], totals) }
         return List(selection: $selection) {
-            ForEach(projects.filter { !recentOnly || isRecent($0.tasks ?? []) }) { project in
+            ForEach(shownProjects) { project in
                 DisclosureGroup(isExpanded: expansion(project.persistentModelID, in: $collapsedProjects, inverted: true)) {
-                    ForEach(project.folderList.filter { !recentOnly || isRecent($0.tasks ?? []) }) { folder in
+                    ForEach(project.folderList.filter { !withTimeOnly || hasTime($0.tasks ?? [], totals) }) { folder in
                         DisclosureGroup(isExpanded: expansion(folder.persistentModelID, in: $expandedFolders)) {
-                            ForEach(visible(folder.taskList)) { taskRow($0) }
+                            ForEach(visible(folder.taskList, totals)) { taskRow($0, totals) }
                         } label: {
-                            TreeRow(systemImage: "folder.fill", color: Theme.projectColor(folder.shownColorName), name: folder.name, total: folder.total(at: now))
+                            TreeRow(systemImage: "folder.fill", color: Theme.projectColor(folder.shownColorName), name: folder.name, total: total(folder.tasks))
                                 .tag(TreeItem.folder(folder))
                                 .listRowSeparator(.hidden)
                                 .popover(isPresented: Binding(get: { editingFolder == folder }, set: { if !$0 { editingFolder = nil } }), arrowEdge: .trailing) {
@@ -190,9 +225,9 @@ struct TrackingView: View {
                                 }
                         }
                     }
-                    ForEach(visible(project.looseTasks)) { taskRow($0) }
+                    ForEach(visible(project.looseTasks, totals)) { taskRow($0, totals) }
                 } label: {
-                    TreeRow(systemImage: "folder.fill", color: Theme.projectColor(project.colorName), name: project.name, total: project.total(at: now), isProject: true)
+                    TreeRow(systemImage: "folder.fill", color: Theme.projectColor(project.colorName), name: project.name, total: total(project.tasks), isProject: true)
                         .tag(TreeItem.project(project))
                         .listRowSeparator(.hidden)
                         .contextMenu {
@@ -207,10 +242,15 @@ struct TrackingView: View {
         }
         // The window's list keeps a fixed row height and ignores the rows' own padding.
         .environment(\.defaultMinListRowHeight, Zoom.size(32))
+        .overlay {
+            if shownProjects.isEmpty {
+                EmptyState(title: "Nenhuma tarefa com tempo em \(monthName)", systemImage: "calendar", message: "Escolha \"Todas\" pra ver as tarefas sem registros no mês.") {}
+            }
+        }
     }
 
-    private func taskRow(_ task: TaskItem) -> some View {
-        TaskTreeRow(task: task, now: store.now)
+    private func taskRow(_ task: TaskItem, _ totals: [PersistentIdentifier: TimeInterval]) -> some View {
+        TaskTreeRow(task: task, now: store.now, total: totals[task.persistentModelID] ?? 0)
             .tag(TreeItem.task(task))
             .listRowSeparator(.hidden)
             .contextMenu {
@@ -235,12 +275,16 @@ struct TrackingView: View {
             }
     }
 
-    private func visible(_ tasks: [TaskItem]) -> [TaskItem] {
-        recentOnly ? tasks.filter { isRecent([$0]) } : tasks
+    private func visible(_ tasks: [TaskItem], _ totals: [PersistentIdentifier: TimeInterval]) -> [TaskItem] {
+        withTimeOnly ? tasks.filter { hasTime([$0], totals) } : tasks
     }
 
-    private func isRecent(_ tasks: [TaskItem]) -> Bool {
-        tasks.contains { ($0.lastStart ?? .distantPast) >= recentStart || $0.isRunning }
+    private func hasTime(_ tasks: [TaskItem], _ totals: [PersistentIdentifier: TimeInterval]) -> Bool {
+        tasks.contains { totals[$0.persistentModelID] != nil || ($0.isRunning && isCurrentMonth) }
+    }
+
+    private func moveMonth(_ step: Int) {
+        month = Calendar.current.date(byAdding: .month, value: step, to: monthInterval.start)!
     }
 
     private func expansion(_ id: PersistentIdentifier, in set: Binding<Set<PersistentIdentifier>>, inverted: Bool = false) -> Binding<Bool> {
@@ -255,11 +299,12 @@ struct TrackingView: View {
     // MARK: Entries
 
     private var shownEntries: [TimeEntry] {
-        switch selection {
+        let entries = monthEntries
+        return switch selection {
         case let .project(project): entries.filter { $0.task?.project == project }
         case let .folder(folder): entries.filter { $0.task?.folder == folder }
         case let .task(task): entries.filter { $0.task == task }
-        case nil: entries.filter { $0.start >= recentStart || $0.end == nil }
+        case nil: entries
         }
     }
 
@@ -281,14 +326,17 @@ struct TrackingView: View {
             if shown.isEmpty {
                 switch selection {
                 case let .task(task):
-                    EmptyState(title: "Essa tarefa ainda não tem tempo", systemImage: "clock", message: "Dê play nela ou adicione um registro à mão.") {
+                    EmptyState(title: "Essa tarefa não tem tempo em \(monthName)", systemImage: "clock", message: "Dê play nela ou adicione um registro à mão.") {
                         Button("Adicionar registro") { entryEditor = .new(task) }
                             .buttonStyle(.glass)
                     }
-                case nil:
-                    EmptyState(title: "Nada nos últimos 30 dias", systemImage: "clock", message: "Escolha uma pasta ou tarefa à esquerda pra ver registros mais antigos.") {}
                 default:
-                    EmptyState(title: "Nada registrado aqui ainda", systemImage: "clock", message: "O tempo das tarefas aparece aqui por dia.") {}
+                    EmptyState(title: "Nada registrado em \(monthName)", systemImage: "clock", message: "Use ‹ e › pra ver outros meses.") {
+                        if !isCurrentMonth {
+                            Button("Ir pro mês atual") { month = store.now }
+                                .buttonStyle(.glass)
+                        }
+                    }
                 }
             }
         }
@@ -299,7 +347,7 @@ struct TrackingView: View {
         case let .project(project): project.name
         case let .folder(folder): folder.name
         case let .task(task): [task.folder?.name, task.name].compactMap(\.self).joined(separator: " › ")
-        case nil: "últimos 30 dias"
+        case nil: "todos os projetos"
         }
     }
 
@@ -371,7 +419,7 @@ struct TrackingView: View {
     private func newFolder(in project: Project) {
         let folder = store.makeFolder("Nova pasta", in: project)
         store.save()
-        recentOnly = false
+        withTimeOnly = false
         collapsedProjects.remove(project.persistentModelID)
         selection = .folder(folder)
         // The row is only in the window after this update, and the popover needs it there.
@@ -434,6 +482,8 @@ struct TreeRow: View {
 struct TaskTreeRow: View {
     let task: TaskItem
     let now: Date
+    /// The total to show; the task's whole time when nil.
+    var total: TimeInterval?
     /// Lets the gallery draw the hover without a mouse.
     var previewHover = false
 
@@ -447,10 +497,12 @@ struct TaskTreeRow: View {
                 .opacity(hovering || previewHover || isRunning ? 1 : 0)
                 .accessibilityLabel(isRunning ? "Parar \(task.name)" : "Iniciar \(task.name)")
             Text(task.name)
+                .font(.zoomed(.body))
                 .lineLimit(1)
                 .help(task.name)
             Spacer(minLength: Theme.Space.s)
-            Text(isRunning ? task.total(at: now).clock : task.total(at: now).hm)
+            let shown = total ?? task.total(at: now)
+            Text(isRunning ? shown.clock : shown.hm)
                 .font(.zoomed(.subheadline).monospacedDigit())
                 .foregroundStyle(isRunning ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         }

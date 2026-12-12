@@ -228,6 +228,27 @@ enum Snapshots {
                 popover(counting(real()))
             },
             Board(name: "08c-zoom-80-rastreamento", size: windowSize, chrome: .window, zoom: 0.8) { window(real()) },
+            Board(name: "09a-mes-atual", size: windowSize, chrome: .window) { window(sample()) },
+            Board(name: "09b-mes-passado", size: windowSize, chrome: .window) {
+                window(sample(), .tracking, TrackingView(month: monthsAgo(1)))
+            },
+            Board(name: "09c-mes-vazio", size: windowSize, chrome: .window) {
+                window(sample(), .tracking, TrackingView(month: monthsAgo(3)))
+            },
+            Board(name: "09d-com-tempo", size: windowSize, chrome: .window) {
+                window(sample(), .tracking, TrackingView(month: monthsAgo(1), withTimeOnly: true))
+            },
+            Board(name: "09e-com-tempo-mes-vazio", size: windowSize, chrome: .window) {
+                window(sample(), .tracking, TrackingView(month: monthsAgo(3), withTimeOnly: true))
+            },
+            Board(name: "09f-tarefa-sem-tempo-no-mes", size: windowSize, chrome: .window) {
+                let store = sample()
+                let task = try! store.context.fetch(FetchDescriptor<TaskItem>()).first { $0.name.hasPrefix("PIN-180") }!
+                return window(store, .tracking, TrackingView(initialSelection: .task(task)))
+            },
+            Board(name: "09g-mes-zoom-140", size: CGSize(width: windowSize.width * 1.4, height: windowSize.height * 1.4), chrome: .window, zoom: 1.4) {
+                window(sample())
+            },
             // README screenshots: invented data only, never a copy of the real store.
             Board(name: "readme-1-menu-da-barra", size: popoverSize, chrome: .popover) { popover(sample()) },
             Board(name: "readme-2-rastreamento", size: windowSize, chrome: .window) { window(sample()) },
@@ -271,6 +292,10 @@ enum Snapshots {
         }
         let config = ModelConfiguration(url: copy.appending(path: "TimeCounter.store"), cloudKitDatabase: .none)
         return TimerStore(container: try! ModelContainer(for: timeCounterSchema, configurations: config))
+    }
+
+    static func monthsAgo(_ months: Int) -> Date {
+        Calendar.current.date(byAdding: .month, value: -months, to: .now)!
     }
 
     static func project(_ store: TimerStore, _ name: String) -> Project {
@@ -339,6 +364,11 @@ enum SampleData {
         ])
         _ = task("Reunião semanal", pinecrest, november, [
             (day(1, 15, 0), day(1, 16, 0), .manual),
+            (day(36, 15, 0), day(36, 16, 0), .manual),
+        ])
+        _ = task("PIN-180 Fluxo de cadastro", pinecrest, nil, [
+            (day(34, 9, 0), day(34, 12, 30), .claude),
+            (day(38, 14, 0), day(38, 17, 10), .manual),
         ])
         _ = task("PIN-198 Exportar extrato em PDF com os lançamentos do mês e saldo", pinecrest, october, [
             (day(3, 22, 40), day(2, 1, 30), .claude),

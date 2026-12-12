@@ -24,7 +24,7 @@ struct TimerStoreTests {
         #expect(TimeInterval(85 * 60 + 30).short == "1h 25min")
         #expect(TimeInterval(12 * 3600).short == "12h")
         #expect(TimeInterval(85 * 60 + 7).clock == "1:25:07")
-        #expect(Decimal(1250).brl == "R$\u{a0}1.250,00")
+        #expect(Decimal(1250).money == "R$\u{a0}1.250,00")
     }
 
     @Test func folderRateOverridesProjectAndNonBillableEarnsNothing() {
@@ -69,7 +69,7 @@ struct TimerStoreTests {
         store.stop(at: t0 + 120)
         store.heartbeat(cwd: "/tmp/tc-tests/pinecrest/src", at: t0 + 180)
         #expect(store.running?.task?.project === pinecrest)
-        #expect(store.running?.task?.name == "Geral")
+        #expect(store.running?.task?.name == "General")
         #expect(store.running?.source == .claude)
 
         store.heartbeat(cwd: "/tmp/tc-tests/pinecrest", at: t0 + 240)
@@ -139,7 +139,7 @@ struct ReportTests {
 
         let lines = report.csv(now: t0 + 9000).split(separator: "\n")
         #expect(lines.count == 4)
-        #expect(lines[0] == "Data;Início;Fim;Projeto;Tarefa;Horas;Valor (R$)")
+        #expect(lines[0] == "Date;Start time;End time;Project;Task;Hours;Amount (R$)")
         #expect(lines.contains { $0.hasSuffix(";Pinecrest;\"Tela \"\"metas\"\"\";1,50;180,00") })
         #expect(lines.contains { $0.contains(";\"Sem; valor\";Landing;0,50;") })
     }
@@ -168,7 +168,7 @@ struct ImportTests {
             ImportedEntry(project: "Pinecrest", task: "Vazio", start: t0, end: t0, hourlyRate: 80),
         ]
 
-        #expect(store.importEntries(entries).message == "Importei 3 registros")
+        #expect(store.importEntries(entries).message == "Imported 3 entries")
         #expect(store.projects.count == 1)
         let pinecrest = try #require(store.project(named: "Pinecrest"))
         #expect(pinecrest.hourlyRate == 80)
@@ -176,7 +176,7 @@ struct ImportTests {
         #expect(pinecrest.total(at: t0) == 3 * 3600)
 
         let again = store.importEntries(entries + [ImportedEntry(project: "Pinecrest", task: "Reunião semanal", start: t0 + 172_800, end: t0 + 176_400)])
-        #expect(again.message == "Importei 1 registro, 3 já estavam no TimeCounter")
+        #expect(again.message == "Imported 1 entry, 3 were already in TimeCounter")
         #expect(pinecrest.total(at: t0) == 4 * 3600)
     }
 
@@ -276,7 +276,7 @@ struct UsageTests {
         #expect(later.usage?.map(\.inputTokens) == [1])
 
         let cwd = "/tmp/tc-tests/pinecrest"
-        #expect(store.handle(Request(command: .usage, cwd: cwd, usage: UsageReport(provider: "claude", tokens: 99))).message.contains("já lê"))
+        #expect(store.handle(Request(command: .usage, cwd: cwd, usage: UsageReport(provider: "claude", tokens: 99))).message.contains("already reads"))
         let cursor = store.handle(Request(command: .usage, cwd: cwd, usage: UsageReport(provider: "cursor", tokens: 1200)))
         #expect(cursor.ok)
         #expect(try store.context.fetch(FetchDescriptor<AIUsage>()).contains { $0.provider == "Cursor" && $0.inputTokens == 1200 })

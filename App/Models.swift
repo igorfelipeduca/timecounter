@@ -47,7 +47,7 @@ final class Project {
     }
 }
 
-/// A group of tasks inside a project, like a billing period ("Novembro de 2026").
+/// A group of tasks inside a project, like a billing period ("November 2026").
 @Model
 final class TaskFolder {
     var name: String = ""

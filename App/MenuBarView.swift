@@ -15,7 +15,7 @@ struct MenuBarView: View {
         _search = State(initialValue: initialSearch)
     }
 
-    // shortcut: only the last 400 entries feed "Recentes" and the totals; fine unless a month has 400+ entries.
+    // shortcut: only the last 400 entries feed the recent tasks and the totals; fine unless a month has 400+ entries.
     static var recentDescriptor: FetchDescriptor<TimeEntry> {
         var descriptor = FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start, order: .reverse)])
         descriptor.fetchLimit = 400
@@ -27,9 +27,9 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let error = store.serverError {
                 ProblemBanner(
-                    title: "O Claude não consegue falar com o TimeCounter",
+                    title: "Claude can't reach TimeCounter",
                     detail: error,
-                    actionTitle: "Tentar de novo",
+                    actionTitle: "Try Again",
                     action: { store.startServer() }
                 )
                 .padding(Theme.Space.m)
@@ -37,11 +37,11 @@ struct MenuBarView: View {
             PlayerHeader(state: state, now: store.now)
             if state.entry == nil {
                 EmptyState(
-                    title: "Nenhuma tarefa ainda",
+                    title: "No tasks yet",
                     systemImage: "timer",
-                    message: "Crie um projeto, ligue a pasta onde você trabalha e o Claude começa a contar sozinho."
+                    message: "Create a project, link the folder where you work and Claude starts counting on its own."
                 ) {
-                    Button("Abrir TimeCounter", action: openMainWindow)
+                    Button("Open TimeCounter", action: openMainWindow)
                         .buttonStyle(.glassProminent)
                 }
                 .frame(height: 220)
@@ -66,22 +66,22 @@ struct MenuBarView: View {
             HStack(spacing: Theme.Space.s) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Buscar tarefa", text: $search)
+                TextField("Search tasks", text: $search)
                     .textFieldStyle(.plain)
             }
             .padding(.horizontal, Theme.Space.m)
             .frame(height: Zoom.size(30))
             .glassEffect(.regular, in: .capsule)
-            Text(query.isEmpty ? "Tarefas recentes" : "Resultados")
+            Text(query.isEmpty ? "Recent tasks" : "Results")
                 .font(.zoomed(.caption).weight(.semibold))
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)
                 .padding(.top, Theme.Space.xs)
             if tasks.isEmpty {
                 VStack(spacing: Theme.Space.s) {
-                    Text("Nenhuma tarefa com \u{201C}\(query)\u{201D}")
+                    Text("No tasks matching \u{201C}\(query)\u{201D}")
                         .foregroundStyle(.secondary)
-                    Button("Limpar busca") { search = "" }
+                    Button("Clear Search") { search = "" }
                         .buttonStyle(.glass)
                 }
                 .frame(maxWidth: .infinity)
@@ -93,7 +93,7 @@ struct MenuBarView: View {
                     if index > 0 { Divider().padding(.leading, 30) }
                     HStack(spacing: Theme.Space.s) {
                         PlayCircle(isRunning: isRunning) { store.toggle(task) }
-                            .accessibilityLabel(isRunning ? "Parar \(task.name)" : "Iniciar \(task.name)")
+                            .accessibilityLabel(isRunning ? "Stop \(task.name)" : "Start \(task.name)")
                         TaskLabel(task: task)
                         Spacer(minLength: Theme.Space.s)
                         Text(task.total(at: store.now).hm)
@@ -113,15 +113,15 @@ struct MenuBarView: View {
         let now = store.now
         let calendar = Calendar.current
         let periods: [(String, Date)] = [
-            ("Hoje", calendar.startOfDay(for: now)),
-            ("Esta semana", calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now),
-            ("Este mês", calendar.dateInterval(of: .month, for: now)?.start ?? now),
+            (String(localized: "Today"), calendar.startOfDay(for: now)),
+            (String(localized: "This week"), calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now),
+            (String(localized: "This month"), calendar.dateInterval(of: .month, for: now)?.start ?? now),
         ]
         return HStack(alignment: .top, spacing: Theme.Space.s) {
             ForEach(periods, id: \.0) { title, start in
                 let entries = recentEntries.filter { $0.start >= start }
                 let seconds = entries.reduce(0) { $0 + $1.duration(at: now) }
-                let amount = entries.isEmpty ? Decimal(0).brl : entries.amount(at: now)?.brl
+                let amount = entries.isEmpty ? Decimal(0).money : entries.amount(at: now)?.money
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.zoomed(.caption2).weight(.semibold))
@@ -151,9 +151,9 @@ struct MenuBarView: View {
     private var footer: some View {
         HStack {
             Menu {
-                Button("Preferências…") { leavePopover { openSettings() } }
+                Button("Settings…") { leavePopover { openSettings() } }
                 Divider()
-                Button("Sair do TimeCounter") { NSApp.terminate(nil) }
+                Button("Quit TimeCounter") { NSApp.terminate(nil) }
             } label: {
                 Image(systemName: "gearshape")
                     .font(.zoomed(.body))
@@ -163,15 +163,15 @@ struct MenuBarView: View {
             .buttonBorderShape(.circle)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("Preferências e sair")
-            .help("Preferências e sair")
+            .accessibilityLabel("Settings and Quit")
+            .help("Settings and Quit")
             Spacer()
             Button(action: openMainWindow) {
-                Label("Abrir TimeCounter", systemImage: "macwindow")
+                Label("Open TimeCounter", systemImage: "macwindow")
                     .font(.zoomed(.body))
             }
             .buttonStyle(.glass)
-            .help("Abrir a janela do TimeCounter")
+            .help("Open the TimeCounter window")
         }
         .padding(.horizontal, Theme.Space.l)
         .padding(.bottom, Theme.Space.xl)
@@ -224,7 +224,7 @@ struct PlayerHeader: View {
                 .padding(.leading, 44)
             // The only note kept: after an automatic pause the time since then didn't count.
             if case let .paused(at, idleMinutes) = state.status {
-                Text("Pausei às \(at.timeLabel) depois de \(idleMinutes) min sem atividade do Claude")
+                Text("Paused at \(at.timeLabel) after \(idleMinutes) min without Claude activity")
                     .font(.zoomed(.subheadline))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -249,7 +249,7 @@ struct MenuBarLabel: View {
     var body: some View {
         let clock = (entry?.duration(at: store.now) ?? 0).clock
         Image(nsImage: Self.label(clock, running: isRunning))
-            .accessibilityLabel("\(isRunning ? "Contando" : "Parado"), \(clock)")
+            .accessibilityLabel(isRunning ? "Counting, \(clock)" : "Stopped, \(clock)")
     }
 
     /// Pill and clock in one template image, so both share a vertical centre and the menu bar

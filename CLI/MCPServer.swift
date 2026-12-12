@@ -3,32 +3,32 @@ import Foundation
 /// Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0) exposing the timer as tools.
 enum MCPServer {
     static let instructions = """
-    TimeCounter conta o tempo de trabalho de quem usa o app por projeto e tarefa. Ao começar a trabalhar numa \
-    tarefa (um ticket, uma feature, um bug), chame start_task com um nome curto e reconhecível, como \
-    "LUM-214 Tela de metas". Ao terminar a tarefa, chame stop_timer. O projeto vem da pasta atual; \
-    hooks já mantêm o timer vivo enquanto há atividade e pausam sozinhos quando ela para.
+    TimeCounter tracks the user's work time by project and task. When you start working on a task \
+    (a ticket, a feature, a bug), call start_task with a short, recognizable name, like \
+    "LUM-214 Goals screen". When the task is done, call stop_timer. The project comes from the current folder; \
+    hooks already keep the timer alive while there is activity and pause it on their own when activity stops.
     """
 
     static let tools: [[String: Any]] = [
-        tool("timer_status", "Mostra o que o TimeCounter está contando agora."),
+        tool("timer_status", "Shows what TimeCounter is counting right now."),
         tool("start_task",
-             "Começa a contar o tempo de uma tarefa (para o timer que estiver rodando). Use ao começar a trabalhar numa tarefa.",
+             "Starts counting time for a task (stopping whatever timer is running). Use it when you start working on a task.",
              properties: [
-                "task": ["type": "string", "description": "Nome curto da tarefa, ex: \"LUM-214 Tela de metas\""],
-                "project": ["type": "string", "description": "Nome do projeto. Omita para usar o projeto ligado à pasta atual."],
+                "task": ["type": "string", "description": "Short task name, e.g. \"LUM-214 Goals screen\""],
+                "project": ["type": "string", "description": "Project name. Leave it out to use the project linked to the current folder."],
              ],
              required: ["task"]),
-        tool("stop_timer", "Para de contar o tempo. Use quando a tarefa terminar."),
-        tool("list_projects", "Lista os projetos, as pastas ligadas a eles e suas tarefas."),
+        tool("stop_timer", "Stops counting time. Use it when the task is done."),
+        tool("list_projects", "Lists the projects, the folders linked to them and their tasks."),
         tool("report_usage",
-             "Anota quantos tokens uma IA gastou no projeto da pasta atual. O Claude Code e o Codex já são lidos sozinhos; use para as outras.",
+             "Notes how many tokens an AI spent in the current folder's project. Claude Code and Codex are read on their own; use it for the others.",
              properties: [
-                "provider": ["type": "string", "description": "Nome da IA, ex: \"Cursor\""],
-                "model": ["type": "string", "description": "Modelo usado, se souber"],
+                "provider": ["type": "string", "description": "AI name, e.g. \"Cursor\""],
+                "model": ["type": "string", "description": "Model used, if known"],
                 "input_tokens": ["type": "integer"],
                 "output_tokens": ["type": "integer"],
-                "tokens": ["type": "integer", "description": "Total, quando não dá pra separar entrada e saída"],
-                "project": ["type": "string", "description": "Nome do projeto. Omita para usar o projeto ligado à pasta atual."],
+                "tokens": ["type": "integer", "description": "Total, when input and output can't be told apart"],
+                "project": ["type": "string", "description": "Project name. Leave it out to use the project linked to the current folder."],
              ],
              required: ["provider"]),
     ]
@@ -59,7 +59,7 @@ enum MCPServer {
             case "ping":
                 reply(id, result: [String: Any]())
             default:
-                write(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Método desconhecido: \(method)"]])
+                write(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Unknown method: \(method)"]])
             }
         }
         exit(0)

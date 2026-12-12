@@ -41,7 +41,7 @@ struct TimelineScreen: View {
                 onNext: { move(1) }
             ) {
                 if counted.isEmpty {
-                    Text(scale == .day ? "Nada registrado neste dia" : "Nada registrado nesta semana")
+                    Text(scale == .day ? "Nothing recorded this day" : "Nothing recorded this week")
                         .foregroundStyle(.secondary)
                 } else {
                     PeriodTotal(
@@ -64,20 +64,20 @@ struct TimelineScreen: View {
         }
         .background(.background)
         .overlay(alignment: .bottomLeading) { zoomButtons }
-        .navigationTitle("Linha do tempo")
+        .navigationTitle("Timeline")
         .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                ToolbarSegments(options: [("Dia", Scale.day), ("Semana", Scale.week)], selection: $scale)
+                ToolbarSegments(options: [(String(localized: "Day"), Scale.day), (String(localized: "Week"), Scale.week)], selection: $scale)
             }
             .sharedBackgroundVisibility(.hidden)
         }
         .sheet(item: $entryEditor) { EntryEditor(target: $0) }
         .confirmationDialog(
-            "Apagar o registro de \(deleting?.duration(at: now).hm ?? "") em \(deleting?.task?.name ?? "")?",
+            "Delete the \(deleting?.duration(at: now).hm ?? "") entry in \(deleting?.task?.name ?? "")?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
-            Button("Apagar", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let deleting { context.delete(deleting); store.save() }
             }
         }
@@ -170,10 +170,10 @@ struct TimelineScreen: View {
 
     private var zoomButtons: some View {
         VStack(spacing: 0) {
-            Button("Aproximar", systemImage: "plus") { hourHeight = min(160, hourHeight * 1.25) }
+            Button("Zoom In", systemImage: "plus") { hourHeight = min(160, hourHeight * 1.25) }
                 .frame(width: 28, height: 26)
             Divider().frame(width: 14)
-            Button("Afastar", systemImage: "minus") { hourHeight = max(20, hourHeight / 1.25) }
+            Button("Zoom Out", systemImage: "minus") { hourHeight = max(20, hourHeight / 1.25) }
                 .frame(width: 28, height: 26)
         }
         .labelStyle(.iconOnly)
@@ -191,7 +191,7 @@ struct TimelineScreen: View {
     }
 
     private func weekdayShort(_ day: Date) -> String {
-        let name = day.formatted(.dateTime.weekday(.abbreviated).locale(ptBR)).replacingOccurrences(of: ".", with: "")
+        let name = day.formatted(.dateTime.weekday(.abbreviated).locale(appLocale)).replacingOccurrences(of: ".", with: "")
         return name.prefix(1).uppercased() + name.dropFirst()
     }
 
@@ -259,7 +259,7 @@ struct TimelineBlock: View {
 
     var body: some View {
         let color = Theme.projectColor(entry.task?.colorName ?? "blue")
-        let range = "\(entry.start.timeLabel)–\(entry.end?.timeLabel ?? "agora")"
+        let range = "\(entry.start.timeLabel)–\(entry.end?.timeLabel ?? String(localized: "now"))"
         RoundedRectangle(cornerRadius: 4)
             .fill(color.opacity(isSelected ? 0.4 : 0.2))
             .overlay(alignment: .leading) {
@@ -297,14 +297,14 @@ struct TimelineBlock: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                     if let amount = entry.amount(at: now) {
-                        Text(amount.brl)
+                        Text(amount.money)
                             .monospacedDigit()
                     }
                     HStack {
-                        Button("Apagar", role: .destructive, action: onDelete)
+                        Button("Delete", role: .destructive, action: onDelete)
                             .foregroundStyle(.red)
                         Spacer()
-                        Button("Editar…", action: onEdit)
+                        Button("Edit…", action: onEdit)
                             .buttonStyle(.glassProminent)
                     }
                     .buttonStyle(.glass)
@@ -316,7 +316,7 @@ struct TimelineBlock: View {
     }
 }
 
-/// The period line of Linha do tempo and Relatórios: ‹ • ›, the period in words, and what goes on the right.
+/// The period line of Timeline and Reports: ‹ • ›, the period in words, and what goes on the right.
 struct PeriodHeader<Trailing: View>: View {
     let title: Text
     var canMove = true
@@ -328,11 +328,11 @@ struct PeriodHeader<Trailing: View>: View {
     var body: some View {
         HStack(spacing: Theme.Space.m) {
             HStack(spacing: Theme.Space.xs) {
-                Button("Anterior", systemImage: "chevron.left", action: onPrevious)
-                Button("Hoje", systemImage: "circle.fill", action: onToday)
+                Button("Previous", systemImage: "chevron.left", action: onPrevious)
+                Button("Today", systemImage: "circle.fill", action: onToday)
                     .imageScale(.small)
                     .foregroundStyle(.tertiary)
-                Button("Próximo", systemImage: "chevron.right", action: onNext)
+                Button("Next", systemImage: "chevron.right", action: onNext)
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
@@ -359,7 +359,7 @@ struct PeriodTotal: View {
     var body: some View {
         HStack(spacing: Theme.Space.s) {
             if let amount {
-                Text(amount.brl).foregroundStyle(.secondary)
+                Text(amount.money).foregroundStyle(.secondary)
                 Rectangle().fill(Theme.hairline).frame(width: 1, height: 18)
             }
             Text(seconds.hm).fontWeight(.medium)

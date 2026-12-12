@@ -74,9 +74,10 @@ Só o do sistema: o vidro reage ao ponteiro e se funde com os vizinhos, abrir po
 
 ### Como escrevemos
 
-- Português do Brasil, rótulos curtos, verbo no botão: "Iniciar", "Parar", "Novo projeto", "Exportar CSV".
+- Inglês na fonte, com português do Brasil e espanhol no `App/Localizable.xcstrings`. Rótulos curtos, verbo no botão: "Start", "Stop", "New Project", "Export CSV". Botões e itens de menu em inglês com iniciais maiúsculas; frases com só a primeira.
+- Espanhol informal (tú): "Elige", "Crea". Termos: Seguimiento, Cronología, Informes, Registros, tarea, carpeta, proyecto, Ajustes.
 - Duração em listas, totais e relatórios: `3:37`, `336:53` (horas:minutos). Em frases: `45min`, `1h 25min`. O relógio correndo usa `1:25:07`.
-- Dinheiro: `R$ 1.250,00`. Datas: `12/12`, `seg, 12/12`. Horários no formato do sistema: `14:30`.
+- Dinheiro na moeda escolhida nas Preferências, formatado pelo idioma do app com a região do Mac: `R$ 1.250,00`, `$1,250.00`. Datas e horários seguem a região: `12/12` e `14:30` no Brasil, `12/12` e `2:30 PM` nos EUA.
 - Estado vazio diz o que fazer: "Nenhuma tarefa ainda. Crie uma ou peça pro Claude começar."
 - Quem iniciou aparece discreto, só quando foi o Claude: "via Claude" em `small`/`text-muted`.
 

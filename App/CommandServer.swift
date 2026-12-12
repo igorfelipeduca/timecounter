@@ -9,7 +9,7 @@ final class CommandServer {
     init(path: String, handler: @escaping (Request) -> Response) throws {
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw IPCError(description: "socket() falhou") }
+        guard fd >= 0 else { throw IPCError(description: "socket() failed") }
         var addr = unixAddress(path)
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -18,7 +18,7 @@ final class CommandServer {
         }
         guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 16) == 0 else {
             close(fd)
-            throw IPCError(description: "Não consegui escutar em \(path): \(String(cString: strerror(errno)))")
+            throw IPCError(description: "Couldn't listen on \(path): \(String(cString: strerror(errno)))")
         }
         self.fd = fd
         source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
@@ -32,7 +32,7 @@ final class CommandServer {
                 if let data = readMessage(client), let request = try? IPC.decoder.decode(Request.self, from: data) {
                     response = handler(request)
                 } else {
-                    response = Response(ok: false, message: "Pedido inválido")
+                    response = Response(ok: false, message: "Invalid request")
                 }
                 writeAll(client, (try? IPC.encoder.encode(response)) ?? Data())
             }

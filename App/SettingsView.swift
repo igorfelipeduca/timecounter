@@ -4,7 +4,8 @@ struct SettingsView: View {
     @Environment(TimerStore.self) private var store
     @State private var setup: ClaudeSetup.Status
     @State private var setupError: String?
-    /// Whether the auto-pause menu is on "Personalizado", which shows the minutes field.
+    @AppStorage("currency") private var currency = Currency.code
+    /// Whether the auto-pause menu is on "Custom", which shows the minutes field.
     @State private var customPause: Bool?
 
     static let pausePresets = [5, 10, 15, 30, 60]
@@ -21,45 +22,57 @@ struct SettingsView: View {
             if let error = store.serverError {
                 Section {
                     ProblemBanner(
-                        title: "O Claude não consegue falar com o TimeCounter",
+                        title: "Claude can't reach TimeCounter",
                         detail: error,
-                        actionTitle: "Tentar de novo",
+                        actionTitle: "Try Again",
                         action: { store.startServer() }
                     )
                 }
             }
             Section {
-                Picker("Pausar sozinho depois de", selection: pauseChoice) {
+                Picker("Language", selection: Binding(get: { AppLanguage.current }, set: AppLanguage.switchTo)) {
+                    ForEach(AppLanguage.allCases) { Text(verbatim: $0.name).tag($0) }
+                }
+                Picker("Currency", selection: $currency) {
+                    ForEach(Currency.choices, id: \.self) { Text(verbatim: Currency.name($0)).tag($0) }
+                }
+            } footer: {
+                Text("TimeCounter reopens to change the language. Changing the currency relabels amounts without converting them.")
+                    .font(.zoomed(.subheadline))
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Picker("Pause on its own after", selection: pauseChoice) {
                     ForEach(Self.pausePresets, id: \.self) { Text("\($0) min").tag(Int?.some($0)) }
                     Divider()
-                    Text("Personalizado").tag(Int?.none)
+                    Text("Custom").tag(Int?.none)
                 }
                 if isCustomPause {
-                    LabeledContent("Minutos sem atividade") {
+                    LabeledContent("Minutes without activity") {
                         HStack(spacing: Theme.Space.s) {
-                            TextField("Minutos", value: pauseMinutes, format: .number)
+                            TextField("Minutes", value: pauseMinutes, format: .number)
                                 .labelsHidden()
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: Zoom.size(56))
-                            Stepper("Minutos", value: pauseMinutes, in: Self.pauseRange)
+                            Stepper("Minutes", value: pauseMinutes, in: Self.pauseRange)
                                 .labelsHidden()
                         }
                     }
                 }
             } footer: {
-                Text("Pausa quando o Claude fica esse tempo sem atividade, e o tempo conta até a última atividade. Timers que você inicia à mão nunca pausam sozinhos.")
+                Text("Pauses when Claude goes this long without activity, and the time counts up to the last activity. Timers you start by hand never pause on their own.")
                     .font(.zoomed(.subheadline))
                     .foregroundStyle(.secondary)
             }
-            Section("Agentes de IA") {
-                StatusRow(title: "Comando timecounter", ok: setup.cli, detail: ClaudeSetup.linkURL.path)
-                StatusRow(title: "Hooks (play e pausa automáticos)", ok: setup.hooks, detail: "~/.claude/settings.json")
-                StatusRow(title: "Servidor MCP (nome das tarefas)", ok: setup.mcp, detail: "claude mcp add")
-                StatusRow(title: "Skill do TimeCounter", ok: setup.skill, detail: agentNames)
+            Section("AI Agents") {
+                StatusRow(title: "timecounter command", ok: setup.cli, detail: ClaudeSetup.linkURL.path)
+                StatusRow(title: "Hooks (automatic play and pause)", ok: setup.hooks, detail: "~/.claude/settings.json")
+                StatusRow(title: "MCP server (task names)", ok: setup.mcp, detail: "claude mcp add")
+                StatusRow(title: "TimeCounter skill", ok: setup.skill, detail: agentNames)
                 if !setup.isComplete {
                     HStack {
                         Spacer()
-                        Button("Instalar comando e conectar aos agentes", action: install)
+                        Button("Install Command and Connect to Agents", action: install)
                             .buttonStyle(.glassProminent)
                     }
                 }
@@ -81,7 +94,7 @@ struct SettingsView: View {
         customPause ?? !Self.pausePresets.contains(store.idleMinutes)
     }
 
-    /// The menu's choice: a preset's minutes, or nil for "Personalizado".
+    /// The menu's choice: a preset's minutes, or nil for "Custom".
     private var pauseChoice: Binding<Int?> {
         Binding(
             get: { isCustomPause ? nil : store.idleMinutes },
@@ -100,11 +113,11 @@ struct SettingsView: View {
         )
     }
 
-    /// "Claude Code, Codex e Cursor": the agents found on this Mac.
+    /// "Claude Code, Codex and Cursor": the agents found on this Mac.
     private var agentNames: String {
         let names = AgentSkill.installedAgents.map(\.name)
-        guard let last = names.last else { return "nenhum agente encontrado" }
-        return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " e " + last
+        guard !names.isEmpty else { return String(localized: "no agents found") }
+        return names.formatted(.list(type: .and).locale(appLocale))
     }
 
     private func install() {
@@ -118,13 +131,13 @@ struct SettingsView: View {
     }
 
     private struct StatusRow: View {
-        let title: String
+        let title: LocalizedStringKey
         let ok: Bool
         let detail: String
 
         var body: some View {
             LabeledContent {
-                Label(ok ? "Conectado" : "Falta instalar", systemImage: ok ? "checkmark.circle.fill" : "circle.dashed")
+                Label(ok ? "Connected" : "Not installed", systemImage: ok ? "checkmark.circle.fill" : "circle.dashed")
                     .foregroundStyle(ok ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
             } label: {
                 Text(title)

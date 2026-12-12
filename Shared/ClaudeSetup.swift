@@ -44,7 +44,7 @@ nonisolated enum ClaudeSetup {
         if (try? fm.destinationOfSymbolicLink(atPath: linkURL.path)) != nil {
             try fm.removeItem(at: linkURL)
         } else if fm.fileExists(atPath: linkURL.path) {
-            throw IPCError(description: "Já existe um arquivo em \(linkURL.path) que não é do TimeCounter")
+            throw IPCError(description: String(localized: "There's already a file at \(linkURL.path) that isn't TimeCounter's"))
         }
         try fm.createSymbolicLink(at: linkURL, withDestinationURL: helper)
     }
@@ -57,7 +57,7 @@ nonisolated enum ClaudeSetup {
         if FileManager.default.fileExists(atPath: target.path) {
             let data = try Data(contentsOf: target)
             guard let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw IPCError(description: "\(target.path) não é um objeto JSON")
+                throw IPCError(description: String(localized: "\(target.path) isn't a JSON object"))
             }
             json = parsed
             try data.write(to: target.appendingPathExtension("bak-timecounter"))
@@ -89,7 +89,7 @@ nonisolated enum ClaudeSetup {
         shell.waitUntilExit()
         guard shell.terminationStatus == 0 else {
             let message = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            throw IPCError(description: "claude mcp add falhou: \(message.trimmingCharacters(in: .whitespacesAndNewlines))")
+            throw IPCError(description: String(localized: "claude mcp add failed: \(message.trimmingCharacters(in: .whitespacesAndNewlines))"))
         }
     }
 

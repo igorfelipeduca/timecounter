@@ -8,44 +8,44 @@ struct FolderEditor: View {
     @Query(sort: \Project.name) private var projects: [Project]
     @State private var name = ""
 
-    private static let rateFormat = Decimal.FormatStyle.number.precision(.fractionLength(2)).locale(ptBR)
+    private static let rateFormat = Decimal.FormatStyle.number.precision(.fractionLength(2)).locale(appLocale)
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            Text("Editar pasta")
+            Text("Edit Folder")
                 .font(.zoomed(.headline))
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Theme.Space.m, verticalSpacing: Theme.Space.m) {
                 GridRow {
-                    label("Nome")
-                    TextField("Nome", text: $name, axis: .vertical)
+                    label("Name")
+                    TextField("Name", text: $name, axis: .vertical)
                         .lineLimit(1...3)
                 }
                 GridRow {
-                    label("Projeto")
-                    Picker("Projeto", selection: project) {
+                    label("Project")
+                    Picker("Project", selection: project) {
                         ForEach(projects) { Text($0.name).tag(Optional($0)) }
                     }
                 }
                 GridRow(alignment: .top) {
-                    label("Cor")
+                    label("Color")
                     ProjectColorPicker(selection: color, perRow: 6)
                 }
                 Divider()
                     .gridCellColumns(2)
                 GridRow {
-                    label("Cobrança")
-                    Picker("Cobrança", selection: $folder.isBillable) {
-                        Text("Cobrável").tag(true)
-                        Text("Não cobrável").tag(false)
+                    label("Billing")
+                    Picker("Billing", selection: $folder.isBillable) {
+                        Text("Billable").tag(true)
+                        Text("Not billable").tag(false)
                     }
                 }
                 GridRow {
-                    label("Valor por hora")
+                    label("Hourly rate")
                     HStack(spacing: Theme.Space.xs) {
-                        Text("R$")
+                        Text(Currency.symbol())
                             .foregroundStyle(.secondary)
                         // Empty uses the project's rate, shown as the prompt.
-                        TextField("Valor por hora", value: $folder.hourlyRate, format: Self.rateFormat, prompt: Text((folder.project?.hourlyRate ?? 0).formatted(Self.rateFormat)))
+                        TextField("Hourly rate", value: $folder.hourlyRate, format: Self.rateFormat, prompt: Text((folder.project?.hourlyRate ?? 0).formatted(Self.rateFormat)))
                             .frame(width: Zoom.size(90))
                     }
                     .disabled(!folder.isBillable)
@@ -63,7 +63,7 @@ struct FolderEditor: View {
         .onDisappear { store.save() }
     }
 
-    private func label(_ text: String) -> some View {
+    private func label(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .foregroundStyle(.secondary)
             .gridColumnAlignment(.trailing)

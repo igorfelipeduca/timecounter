@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Uso de IA" in a report: one row per AI with its models, a bar against the busiest one and its tokens.
+/// "AI usage" in a report: one row per AI with its models, a bar against the busiest one and its tokens.
 /// Tokens are input plus output; the cache shows apart in the header.
 struct AIUsageCard: View {
     let summary: AISummary
@@ -22,7 +22,7 @@ struct AIUsageCard: View {
             } else {
                 card
                 if let unlinkedTokens, unlinkedTokens > 0 {
-                    Text("Mais \(unlinkedTokens.compact) tokens em pastas que não são de nenhum projeto")
+                    Text("Plus \(unlinkedTokens.compact) tokens in folders that belong to no project")
                         .font(.zoomed(.caption))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, Theme.Space.l + Theme.Space.m)
@@ -33,18 +33,18 @@ struct AIUsageCard: View {
     }
 
     private var emptyMessage: String {
-        guard let unlinkedTokens, unlinkedTokens > 0 else { return "Nenhuma IA nesse período" }
-        return "\(unlinkedTokens.compact) tokens foram gastos em pastas que não são de nenhum projeto. Escolha a pasta do projeto em Editar projeto pra eles contarem aqui."
+        guard let unlinkedTokens, unlinkedTokens > 0 else { return String(localized: "No AI in this period") }
+        return String(localized: "\(unlinkedTokens.compact) tokens were spent in folders that belong to no project. Choose the project's folder in Edit Project for them to count here.")
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.l) {
-            Text("\(Text("Uso de IA").fontWeight(.semibold).foregroundStyle(.primary))\(wholeProject.map { ", do projeto \($0) inteiro" } ?? "")")
+            Text("\(Text("AI usage").fontWeight(.semibold).foregroundStyle(.primary))\(wholeProject.map { String(localized: ", for the whole \($0) project") } ?? "")")
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: Theme.Space.s)
             if summary.cached > 0 {
-                Text("\(summary.cached.compact) em cache")
+                Text("\(summary.cached.compact) cached")
             }
             if summary.tokens > 0 {
                 Text("\(summary.tokens.compact) tokens")
@@ -78,7 +78,7 @@ struct AIUsageCard: View {
                     .font(.zoomed(.body))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(provider.models.isEmpty ? "Modelo não informado" : provider.models.map(\.name).joined(separator: " · "))
+                Text(provider.models.isEmpty ? String(localized: "Model not reported") : provider.models.map(\.name).joined(separator: " · "))
                     .font(.zoomed(.subheadline))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -90,7 +90,7 @@ struct AIUsageCard: View {
                 .frame(width: Zoom.size(120) * share, height: Zoom.size(6))
                 .frame(width: Zoom.size(120), alignment: .trailing)
                 .accessibilityHidden(true)
-            Text(provider.tokens > 0 ? provider.tokens.compact : "sem tokens")
+            Text(provider.tokens > 0 ? provider.tokens.compact : String(localized: "no tokens"))
                 .font(.zoomed(.body).weight(.semibold).monospacedDigit())
                 .foregroundStyle(provider.tokens > 0 ? .primary : .tertiary)
                 .frame(minWidth: Zoom.size(72), alignment: .trailing)
@@ -102,7 +102,7 @@ struct AIUsageCard: View {
     }
 
     private func tooltip(_ provider: AISummary.Provider) -> String {
-        var lines = ["\(provider.name): \(provider.input.compact) de entrada, \(provider.output.compact) de saída, \(provider.cached.compact) em cache"]
+        var lines = [String(localized: "\(provider.name): \(provider.input.compact) input, \(provider.output.compact) output, \(provider.cached.compact) cached")]
         lines += provider.models.map { "\($0.name): \($0.tokens.compact)" }
         return lines.joined(separator: "\n")
     }

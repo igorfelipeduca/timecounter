@@ -1,6 +1,7 @@
 name: TimeCounter
 options:
   bundleIdPrefix: duca
+  developmentLanguage: en
   deploymentTarget:
     macOS: "26.0"
 settings:
@@ -58,6 +59,7 @@ targets:
       - App/CommandServer.swift
       - App/Theme.swift
       - App/Report.swift
+      - App/Localization.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

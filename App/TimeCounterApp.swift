@@ -13,13 +13,15 @@ struct TimeCounterApp: App {
         #else
         let snapshots: URL? = nil
         #endif
+        // The snapshot boards pick their language with launch arguments and leave the saved one alone.
+        if snapshots == nil { AppLanguage.applySaved() }
         let config = snapshots == nil
             ? ModelConfiguration(url: IPC.directory.appending(path: "TimeCounter.store"))
             : ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         do {
             container = try ModelContainer(for: timeCounterSchema, configurations: config)
         } catch {
-            fatalError("Não consegui abrir os dados do TimeCounter: \(error)")
+            fatalError("Couldn't open TimeCounter's data: \(error)")
         }
         let store = TimerStore(container: container)
         _store = State(initialValue: store)
@@ -47,20 +49,20 @@ struct TimeCounterApp: App {
         Window("TimeCounter", id: "main") {
             MainView()
                 .zoomedRoot(controls: false)
-                .environment(\.locale, ptBR)
+                .environment(\.locale, appLocale)
         }
         .modelContainer(container)
         .environment(store)
         .defaultSize(width: 1000, height: 640)
         .commands {
             CommandGroup(after: .toolbar) {
-                Button("Aumentar texto") { Zoom.shared.step(1) }
+                Button("Make Text Bigger") { Zoom.shared.step(1) }
                     .keyboardShortcut("+")
                     .disabled(Zoom.shared.scale >= Zoom.range.upperBound)
-                Button("Diminuir texto") { Zoom.shared.step(-1) }
+                Button("Make Text Smaller") { Zoom.shared.step(-1) }
                     .keyboardShortcut("-")
                     .disabled(Zoom.shared.scale <= Zoom.range.lowerBound)
-                Button("Tamanho normal") { Zoom.shared.scale = 1 }
+                Button("Actual Size") { Zoom.shared.scale = 1 }
                     .keyboardShortcut("0")
                     .disabled(Zoom.shared.scale == 1)
                 Divider()
@@ -70,7 +72,7 @@ struct TimeCounterApp: App {
         MenuBarExtra {
             MenuBarView()
                 .zoomedRoot()
-                .environment(\.locale, ptBR)
+                .environment(\.locale, appLocale)
         } label: {
             MenuBarLabel(store: store)
         }
@@ -81,7 +83,7 @@ struct TimeCounterApp: App {
         Settings {
             SettingsView()
                 .zoomedRoot()
-                .environment(\.locale, ptBR)
+                .environment(\.locale, appLocale)
         }
         .environment(store)
     }

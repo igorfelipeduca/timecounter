@@ -86,7 +86,7 @@ nonisolated enum IPC {
 
     static func send(_ request: Request, path: String = socketPath) throws -> Response {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw IPCError(description: "socket() falhou") }
+        guard fd >= 0 else { throw IPCError(description: "socket() failed") }
         defer { close(fd) }
         var addr = unixAddress(path)
         let connected = withUnsafePointer(to: &addr) {
@@ -94,12 +94,12 @@ nonisolated enum IPC {
                 connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        guard connected == 0 else { throw IPCError(description: "O TimeCounter não está aberto") }
+        guard connected == 0 else { throw IPCError(description: "TimeCounter isn't open") }
         setTimeout(fd, seconds: 5)
         var data = try encoder.encode(request)
         data.append(UInt8(ascii: "\n"))
         writeAll(fd, data)
-        guard let reply = readMessage(fd) else { throw IPCError(description: "Sem resposta do TimeCounter") }
+        guard let reply = readMessage(fd) else { throw IPCError(description: "No reply from TimeCounter") }
         return try decoder.decode(Response.self, from: reply)
     }
 }

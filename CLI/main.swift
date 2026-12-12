@@ -1,18 +1,18 @@
 import Foundation
 
 let usage = """
-uso: timecounter <comando>
+usage: timecounter <command>
 
-  status                          o que está contando agora
-  start <tarefa> [-p <projeto>]   começa a contar (sem -p, o projeto vem da pasta atual)
-  stop                            para de contar
-  projects                        lista projetos, pastas e tarefas
-  usage --provider <ia> [--model <modelo>] [--tokens <n> | --input <n> --output <n>] [-p <projeto>]
-                                  anota os tokens que uma IA gastou no projeto (o Claude Code e o Codex são lidos sozinhos)
-  import-timemator [arquivo]      traz os registros do Timemator (rodar de novo não duplica)
-  hook                            recebe eventos dos hooks do Claude Code pelo stdin
-  mcp                             servidor MCP (stdio) para o Claude
-  setup                           instala o comando em ~/.local/bin, conecta hooks e MCP ao Claude Code e a skill aos agentes
+  status                          what is counting right now
+  start <task> [-p <project>]     starts counting (without -p, the project comes from the current folder)
+  stop                            stops counting
+  projects                        lists projects, folders and tasks
+  usage --provider <ai> [--model <model>] [--tokens <n> | --input <n> --output <n>] [-p <project>]
+                                  notes the tokens an AI spent in the project (Claude Code and Codex are read on their own)
+  import-timemator [file]         brings in the Timemator entries (running it again doesn't duplicate)
+  hook                            takes Claude Code hook events on stdin
+  mcp                             MCP server (stdio) for Claude
+  setup                           installs the command in ~/.local/bin, connects hooks and MCP to Claude Code and the skill to the agents
 
 """
 
@@ -77,7 +77,7 @@ case "projects":
 case "import-timemator":
     let store = args.dropFirst().first.map { URL(fileURLWithPath: $0) } ?? Timemator.defaultStore
     do {
-        // shortcut: one request, and the app reads at most 1 MB per line (about 6.000 entries); split it if a history ever gets that big.
+        // shortcut: one request, and the app reads at most 1 MB per line (about 6,000 entries); split it if a history ever gets that big.
         run(Request(command: .importEntries, entries: try Timemator.entries(store: store)))
     } catch {
         FileHandle.standardError.write(Data("\(error)\n".utf8))
@@ -100,7 +100,7 @@ case "usage":
         return rest[i + 1]
     }
     guard let provider = take("--provider") else {
-        FileHandle.standardError.write(Data("Diga qual IA com --provider\n".utf8))
+        FileHandle.standardError.write(Data("Say which AI with --provider\n".utf8))
         exit(1)
     }
     let report = UsageReport(provider: provider, model: take("--model"), inputTokens: take("--input").flatMap { Int($0) },
@@ -119,7 +119,7 @@ case "setup":
     do {
         try ClaudeSetup.install(helper: URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath())
         let status = ClaudeSetup.status()
-        print("comando: \(status.cli ? "ok" : "falta")  hooks: \(status.hooks ? "ok" : "falta")  mcp: \(status.mcp ? "ok" : "falta")  skill: \(status.skill ? "ok" : "falta")")
+        print("command: \(status.cli ? "ok" : "missing")  hooks: \(status.hooks ? "ok" : "missing")  mcp: \(status.mcp ? "ok" : "missing")  skill: \(status.skill ? "ok" : "missing")")
         exit(status.isComplete ? 0 : 1)
     } catch {
         FileHandle.standardError.write(Data("\(error)\n".utf8))

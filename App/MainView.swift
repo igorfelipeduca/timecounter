@@ -5,7 +5,7 @@ enum Screen: Hashable {
     case tracking, timeline, reports
 }
 
-/// Main window: Rastreamento, Linha do tempo and Relatórios in the sidebar, with the player at its bottom.
+/// Main window: Tracking, Timeline and Reports in the sidebar, with the player at its bottom.
 struct MainView: View {
     @State private var screen: Screen?
     @State private var columns = NavigationSplitViewVisibility.all
@@ -20,9 +20,9 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             List(selection: $screen) {
-                Label("Rastreamento", systemImage: "play.square.stack").tag(Screen.tracking).font(.zoomed(.body))
-                Label("Linha do tempo", systemImage: "calendar.day.timeline.left").tag(Screen.timeline).font(.zoomed(.body))
-                Label("Relatórios", systemImage: "chart.bar.xaxis").tag(Screen.reports).font(.zoomed(.body))
+                Label("Tracking", systemImage: "play.square.stack").tag(Screen.tracking).font(.zoomed(.body))
+                Label("Timeline", systemImage: "calendar.day.timeline.left").tag(Screen.timeline).font(.zoomed(.body))
+                Label("Reports", systemImage: "chart.bar.xaxis").tag(Screen.reports).font(.zoomed(.body))
             }
             .toolbar(removing: .sidebarToggle)
             .safeAreaInset(edge: .bottom) { MiniPlayer() }
@@ -41,11 +41,11 @@ struct MainView: View {
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Button("Barra lateral", systemImage: "sidebar.left") {
+                Button("Sidebar", systemImage: "sidebar.left") {
                     withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
                 }
                 .toolbarCircle()
-                .help(columns == .detailOnly ? "Mostrar barra lateral" : "Ocultar barra lateral")
+                .help(columns == .detailOnly ? "Show Sidebar" : "Hide Sidebar")
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -71,7 +71,7 @@ enum TreeItem: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(modelID) }
 }
 
-/// Rastreamento: projects › folders › tasks on the left, the entries of what's selected (or of the last 30 days) on the right.
+/// Tracking: projects › folders › tasks on the left, the entries of what's selected (or of the last 30 days) on the right.
 struct TrackingView: View {
     @Environment(TimerStore.self) private var store
     @Environment(\.modelContext) private var context
@@ -99,8 +99,8 @@ struct TrackingView: View {
 
     private var monthInterval: DateInterval { ReportScale.month.interval(anchor: month, custom: month...month) }
     private var isCurrentMonth: Bool { monthInterval.start <= store.now && store.now < monthInterval.end }
-    /// "dezembro", for sentences.
-    private var monthName: String { month.formatted(.dateTime.month(.wide).locale(ptBR)) }
+    /// "December", for sentences.
+    private var monthName: String { month.formatted(.dateTime.month(.wide).locale(appLocale)) }
 
     /// Same rule as reports: an entry counts whole in the month where it started.
     private var monthEntries: [TimeEntry] {
@@ -121,11 +121,11 @@ struct TrackingView: View {
         Group {
             if projects.isEmpty {
                 EmptyState(
-                    title: "Nenhum projeto ainda",
+                    title: "No projects yet",
                     systemImage: "folder",
-                    message: "Crie um projeto para cada cliente e ligue a pasta onde você trabalha com o Claude."
+                    message: "Create a project for each client and link the folder where you work with Claude."
                 ) {
-                    Button("Novo projeto") { projectEditor = .new }
+                    Button("New Project") { projectEditor = .new }
                         .buttonStyle(.glassProminent)
                 }
             } else {
@@ -150,58 +150,58 @@ struct TrackingView: View {
                 }
             }
         }
-        .navigationTitle("Registros")
+        .navigationTitle("Entries")
         .navigationSubtitle(subtitle)
         .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                ToolbarSegments(options: [("Todas", false), ("Com tempo", true)], selection: $withTimeOnly)
-                    .help("Com tempo: só as tarefas com registros no mês")
+                ToolbarSegments(options: [(String(localized: "All"), false), (String(localized: "With Time"), true)], selection: $withTimeOnly)
+                    .help("With Time: only the tasks with entries in the month")
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .navigation) {
                 Menu {
-                    Button("Novo projeto…") { projectEditor = .new }
-                    Button("Nova pasta…") { newFolder(in: selectedProject ?? projects[0]) }
+                    Button("New Project…") { projectEditor = .new }
+                    Button("New Folder…") { newFolder(in: selectedProject ?? projects[0]) }
                         .disabled(projects.isEmpty)
-                    Button("Nova tarefa…") { ask(.newTask(selectedProject ?? projects[0], selectedFolder)) }
+                    Button("New Task…") { ask(.newTask(selectedProject ?? projects[0], selectedFolder)) }
                         .disabled(projects.isEmpty)
                 } label: {
-                    Label("Novo", systemImage: "plus")
+                    Label("New", systemImage: "plus")
                         .foregroundStyle(.tint)
                         .toolbarMenuCircle()
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
-                .help("Novo projeto, pasta ou tarefa")
+                .help("New project, folder or task")
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     if case let .task(task) = selection { entryEditor = .new(task) }
                 } label: {
-                    Label("Adicionar registro", systemImage: "plus.circle")
+                    Label("Add Entry", systemImage: "plus.circle")
                         .foregroundStyle(.tint)
                 }
                 .toolbarCircle()
                 .disabled(selectedTask == nil)
-                .help(selectedTask == nil ? "Escolha uma tarefa pra adicionar um registro" : "Adicionar registro")
+                .help(selectedTask == nil ? "Choose a task to add an entry" : "Add Entry")
             }
             .sharedBackgroundVisibility(.hidden)
         }
         .sheet(item: $projectEditor) { ProjectEditor(target: $0) }
         .sheet(item: $entryEditor) { EntryEditor(target: $0) }
         .alert(naming?.title ?? "", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
-            TextField("Nome", text: $newName)
-            Button(naming?.isRename == true ? "Salvar" : "Criar") { saveName() }
-            Button("Cancelar", role: .cancel) {}
+            TextField("Name", text: $newName)
+            Button(naming?.isRename == true ? "Save" : "Create") { saveName() }
+            Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog(
             deleting?.question(at: store.now) ?? "",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
-            Button("Apagar", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let deleting { remove(deleting) }
             }
         }
@@ -227,10 +227,10 @@ struct TrackingView: View {
                                     FolderEditor(folder: folder)
                                 }
                                 .contextMenu {
-                                    Button("Editar pasta…") { editingFolder = folder }
-                                    Button("Nova tarefa…") { ask(.newTask(project, folder)) }
+                                    Button("Edit Folder…") { editingFolder = folder }
+                                    Button("New Task…") { ask(.newTask(project, folder)) }
                                     Divider()
-                                    Button("Apagar pasta…", role: .destructive) { deleting = .item(.folder(folder)) }
+                                    Button("Delete Folder…", role: .destructive) { deleting = .item(.folder(folder)) }
                                 }
                         }
                     }
@@ -240,11 +240,11 @@ struct TrackingView: View {
                         .tag(TreeItem.project(project))
                         .listRowSeparator(.hidden)
                         .contextMenu {
-                            Button("Editar projeto…") { projectEditor = .edit(project) }
-                            Button("Nova pasta…") { newFolder(in: project) }
-                            Button("Nova tarefa…") { ask(.newTask(project, nil)) }
+                            Button("Edit Project…") { projectEditor = .edit(project) }
+                            Button("New Folder…") { newFolder(in: project) }
+                            Button("New Task…") { ask(.newTask(project, nil)) }
                             Divider()
-                            Button("Apagar projeto…", role: .destructive) { deleting = .item(.project(project)) }
+                            Button("Delete Project…", role: .destructive) { deleting = .item(.project(project)) }
                         }
                 }
             }
@@ -253,7 +253,7 @@ struct TrackingView: View {
         .environment(\.defaultMinListRowHeight, Zoom.size(32))
         .overlay {
             if shownProjects.isEmpty {
-                EmptyState(title: "Nenhuma tarefa com tempo em \(monthName)", systemImage: "calendar", message: "Escolha \"Todas\" pra ver as tarefas sem registros no mês.") {}
+                EmptyState(title: "No tasks with time in \(monthName)", systemImage: "calendar", message: "Choose “All” to see the tasks without entries in the month.") {}
             }
         }
     }
@@ -263,22 +263,22 @@ struct TrackingView: View {
             .tag(TreeItem.task(task))
             .listRowSeparator(.hidden)
             .contextMenu {
-                Button(task.isRunning ? "Parar" : "Iniciar") { store.toggle(task) }
-                Button("Adicionar registro…") { entryEditor = .new(task) }
-                Button("Renomear…") { ask(.renameTask(task)) }
+                Button(task.isRunning ? "Stop" : "Start") { store.toggle(task) }
+                Button("Add Entry…") { entryEditor = .new(task) }
+                Button("Rename…") { ask(.renameTask(task)) }
                 if let project = task.project, !(project.folders ?? []).isEmpty {
-                    Menu("Mover para") {
+                    Menu("Move To") {
                         ForEach(project.folderList) { folder in
                             Button(folder.name) { task.folder = folder; store.save() }
                                 .disabled(task.folder == folder)
                         }
                         Divider()
-                        Button("Fora das pastas") { task.folder = nil; store.save() }
+                        Button("Outside Folders") { task.folder = nil; store.save() }
                             .disabled(task.folder == nil)
                     }
                 }
                 Divider()
-                Button("Apagar tarefa…", role: .destructive) {
+                Button("Delete Task…", role: .destructive) {
                     if (task.entries ?? []).isEmpty { remove(.item(.task(task))) } else { deleting = .item(.task(task)) }
                 }
             }
@@ -335,14 +335,14 @@ struct TrackingView: View {
             if shown.isEmpty {
                 switch selection {
                 case let .task(task):
-                    EmptyState(title: "Essa tarefa não tem tempo em \(monthName)", systemImage: "clock", message: "Dê play nela ou adicione um registro à mão.") {
-                        Button("Adicionar registro") { entryEditor = .new(task) }
+                    EmptyState(title: "This task has no time in \(monthName)", systemImage: "clock", message: "Play it or add an entry by hand.") {
+                        Button("Add Entry") { entryEditor = .new(task) }
                             .buttonStyle(.glass)
                     }
                 default:
-                    EmptyState(title: "Nada registrado em \(monthName)", systemImage: "clock", message: "Use ‹ e › pra ver outros meses.") {
+                    EmptyState(title: "Nothing recorded in \(monthName)", systemImage: "clock", message: "Use ‹ and › to see other months.") {
                         if !isCurrentMonth {
-                            Button("Ir pro mês atual") { month = store.now }
+                            Button("Go to This Month") { month = store.now }
                                 .buttonStyle(.glass)
                         }
                     }
@@ -356,7 +356,7 @@ struct TrackingView: View {
         case let .project(project): project.name
         case let .folder(folder): folder.name
         case let .task(task): [task.folder?.name, task.name].compactMap(\.self).joined(separator: " › ")
-        case nil: "todos os projetos"
+        case nil: String(localized: "all projects")
         }
     }
 
@@ -389,8 +389,8 @@ struct TrackingView: View {
 
         var title: String {
             switch self {
-            case let .newTask(project, folder): "Nova tarefa em \(folder?.name ?? project.name)"
-            case .renameTask: "Renomear tarefa"
+            case let .newTask(project, folder): String(localized: "New task in \(folder?.name ?? project.name)")
+            case .renameTask: String(localized: "Rename task")
             }
         }
 
@@ -408,10 +408,10 @@ struct TrackingView: View {
 
         func question(at now: Date) -> String {
             switch self {
-            case let .item(.project(project)): "Apagar \(project.name) com todas as pastas, tarefas e \(project.total(at: now).hm) registradas?"
-            case let .item(.folder(folder)): "Apagar a pasta \(folder.name) com as tarefas e \(folder.total(at: now).hm) registradas?"
-            case let .item(.task(task)): "Apagar \(task.name) e \(task.total(at: now).hm) registradas?"
-            case let .entry(entry): "Apagar o registro de \(entry.duration(at: now).hm) em \(entry.task?.name ?? "")?"
+            case let .item(.project(project)): String(localized: "Delete \(project.name) with all its folders, tasks and \(project.total(at: now).hm) recorded?")
+            case let .item(.folder(folder)): String(localized: "Delete the folder \(folder.name) with its tasks and \(folder.total(at: now).hm) recorded?")
+            case let .item(.task(task)): String(localized: "Delete \(task.name) and \(task.total(at: now).hm) recorded?")
+            case let .entry(entry): String(localized: "Delete the \(entry.duration(at: now).hm) entry in \(entry.task?.name ?? "")?")
             }
         }
     }
@@ -424,9 +424,9 @@ struct TrackingView: View {
         naming = request
     }
 
-    /// Creates "Nova pasta" at the top of the project and opens its editor with the name selected.
+    /// Creates "New folder" at the top of the project and opens its editor with the name selected.
     private func newFolder(in project: Project) {
-        let folder = store.makeFolder("Nova pasta", in: project)
+        let folder = store.makeFolder(String(localized: "New folder"), in: project)
         store.save()
         withTimeOnly = false
         collapsedProjects.remove(project.persistentModelID)
@@ -504,7 +504,7 @@ struct TaskTreeRow: View {
         HStack(spacing: Theme.Space.s) {
             PlayCircle(isRunning: isRunning, size: 18) { store.toggle(task) }
                 .opacity(hovering || previewHover || isRunning ? 1 : 0)
-                .accessibilityLabel(isRunning ? "Parar \(task.name)" : "Iniciar \(task.name)")
+                .accessibilityLabel(isRunning ? "Stop \(task.name)" : "Start \(task.name)")
             Text(task.name)
                 .font(.zoomed(.body))
                 .lineLimit(1)
@@ -564,27 +564,27 @@ struct EntryEditor: View {
 
         VStack(alignment: .leading, spacing: Theme.Space.l) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry == nil ? "Adicionar registro" : "Editar registro").font(.zoomed(.title2))
+                Text(entry == nil ? "Add Entry" : "Edit Entry").font(.zoomed(.title2))
                 Text(task?.name ?? "").foregroundStyle(.secondary).lineLimit(2)
             }
             Form {
-                DatePicker("Início", selection: $start)
+                DatePicker("Start time", selection: $start)
                 if isRunning {
-                    LabeledContent("Fim", value: "Contando agora")
+                    LabeledContent("End time", value: String(localized: "Counting now"))
                 } else {
-                    DatePicker("Fim", selection: $end)
+                    DatePicker("End time", selection: $end)
                 }
-                LabeledContent("Duração", value: invalid ? "—" : (isRunning ? max(0, store.now.timeIntervalSince(start)) : end.timeIntervalSince(start)).short)
+                LabeledContent("Duration", value: invalid ? "—" : (isRunning ? max(0, store.now.timeIntervalSince(start)) : end.timeIntervalSince(start)).short)
             }
             .formStyle(.grouped)
             if invalid {
-                Label("O fim tem que ser depois do início", systemImage: "exclamationmark.circle.fill")
+                Label("The end has to be after the start", systemImage: "exclamationmark.circle.fill")
                     .foregroundStyle(.red)
                     .font(.zoomed(.subheadline))
             }
             HStack {
                 if let entry {
-                    Button("Apagar registro", role: .destructive) {
+                    Button("Delete Entry", role: .destructive) {
                         context.delete(entry)
                         store.save()
                         dismiss()
@@ -593,10 +593,10 @@ struct EntryEditor: View {
                     .foregroundStyle(.red)
                 }
                 Spacer()
-                Button("Cancelar", role: .cancel) { dismiss() }
+                Button("Cancel", role: .cancel) { dismiss() }
                     .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
-                Button("Salvar") { save(entry: entry, task: task, isRunning: isRunning) }
+                Button("Save") { save(entry: entry, task: task, isRunning: isRunning) }
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(invalid)
@@ -624,6 +624,6 @@ func chooseFolder() -> String? {
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.allowsMultipleSelection = false
-    panel.prompt = "Ligar pasta"
+    panel.prompt = String(localized: "Link Folder")
     return panel.runModal() == .OK ? panel.url?.path : nil
 }

@@ -37,12 +37,12 @@ final class TimerStore {
     func startServer(path: String = IPC.socketPath) {
         do {
             server = try CommandServer(path: path) { [weak self] request in
-                self?.handle(request) ?? Response(ok: false, message: "O TimeCounter está fechando")
+                self?.handle(request) ?? Response(ok: false, message: "TimeCounter is quitting")
             }
             serverError = nil
         } catch {
             serverError = "\(error)"
-            NSLog("TimeCounter: não consegui abrir o socket da CLI: \(error)")
+            NSLog("TimeCounter: couldn't open the CLI socket: \(error)")
         }
     }
 
@@ -94,7 +94,7 @@ final class TimerStore {
     // MARK: - Actions
 
     /// Stops whatever is running and starts `taskName` in `project`. With no name it continues the
-    /// project's last task, or creates "Geral". Named tasks are looked up, and created, in the folder of the
+    /// project's last task, or creates "General". Named tasks are looked up, and created, in the folder of the
     /// last task used: that's the current billing period.
     @discardableResult
     func start(task taskName: String?, in project: Project, source: EntrySource, at date: Date = .now) -> TimeEntry {
@@ -102,7 +102,7 @@ final class TimerStore {
         let last = project.lastUsedTask
         let task: TaskItem
         if name.isEmpty {
-            task = last ?? makeTask("Geral", in: project)
+            task = last ?? makeTask(String(localized: "General"), in: project)
         } else {
             task = project.taskList.first { $0.folder == last?.folder && $0.name.caseInsensitiveCompare(name) == .orderedSame }
                 ?? makeTask(name, in: project, folder: last?.folder)
@@ -136,7 +136,7 @@ final class TimerStore {
     @discardableResult
     func heartbeat(cwd: String, at date: Date = .now) -> Response {
         guard let project = project(forFolder: cwd) else {
-            return Response(ok: false, message: "A pasta \(cwd) não está ligada a nenhum projeto")
+            return Response(ok: false, message: "The folder \(cwd) isn't linked to any project")
         }
         if let current = running {
             if current.task?.project == project {
@@ -145,7 +145,7 @@ final class TimerStore {
                 return status()
             }
             if current.source == .manual {
-                return Response(ok: true, message: "Timer manual de outro projeto continua rodando", running: summary(current))
+                return Response(ok: true, message: "A manual timer for another project keeps running", running: summary(current))
             }
         }
         start(task: nil, in: project, source: .claude, at: date)
@@ -185,7 +185,7 @@ final class TimerStore {
     }
 
     func save() {
-        do { try context.save() } catch { NSLog("TimeCounter: erro ao salvar: \(error)") }
+        do { try context.save() } catch { NSLog("TimeCounter: couldn't save: \(error)") }
     }
 
     /// Adds finished entries, matching projects, folders and tasks by name (ignoring case). An entry whose task
@@ -225,8 +225,8 @@ final class TimerStore {
             added += 1
         }
         save()
-        let imported = "Importei \(added) \(added == 1 ? "registro" : "registros")"
-        let skipped = existing == 1 ? ", 1 já estava no TimeCounter" : ", \(existing) já estavam no TimeCounter"
+        let imported = "Imported \(added) \(added == 1 ? "entry" : "entries")"
+        let skipped = existing == 1 ? ", 1 was already in TimeCounter" : ", \(existing) were already in TimeCounter"
         return Response(ok: true, message: imported + (existing > 0 ? skipped : ""))
     }
 
@@ -240,10 +240,10 @@ final class TimerStore {
         case .heartbeat:
             return heartbeat(cwd: request.cwd ?? "")
         case .stop:
-            guard let current = running else { return Response(ok: true, message: "Nada estava contando") }
+            guard let current = running else { return Response(ok: true, message: "Nothing was counting") }
             let task = current.task?.name ?? ""
             stop()
-            return Response(ok: true, message: "Parei \(task) com \(current.duration(at: .now).short)")
+            return Response(ok: true, message: "Stopped \(task) at \(current.duration(at: .now).short)")
         case .importEntries:
             return importEntries(request.entries ?? [])
         case .usage:
@@ -252,14 +252,14 @@ final class TimerStore {
             let list = projects.map { project in
                 Response.ProjectSummary(name: project.name, folder: project.folderPath, tasks: project.taskList.map(\.name))
             }
-            return Response(ok: true, message: list.isEmpty ? "Nenhum projeto ainda" : "", projects: list)
+            return Response(ok: true, message: list.isEmpty ? "No projects yet" : "", projects: list)
         case .start:
             let project = request.project.flatMap(project(named:)) ?? request.cwd.flatMap(project(forFolder:))
             guard let project else {
                 let names = projects.map(\.name).joined(separator: ", ")
-                let what = request.project.map { "Não existe projeto chamado \($0)" }
-                    ?? "A pasta \(request.cwd ?? "") não está ligada a nenhum projeto"
-                return Response(ok: false, message: "\(what). Projetos: \(names.isEmpty ? "nenhum" : names)")
+                let what = request.project.map { "There's no project called \($0)" }
+                    ?? "The folder \(request.cwd ?? "") isn't linked to any project"
+                return Response(ok: false, message: "\(what). Projects: \(names.isEmpty ? "none" : names)")
             }
             start(task: request.task, in: project, source: source)
             return status()
@@ -269,15 +269,15 @@ final class TimerStore {
     /// An agent saying how many tokens it spent. Providers read from their logs are skipped so they count once.
     func reportUsage(_ request: Request) -> Response {
         guard let report = request.usage, !report.provider.trimmingCharacters(in: .whitespaces).isEmpty else {
-            return Response(ok: false, message: "Diga qual IA com --provider")
+            return Response(ok: false, message: "Say which AI with --provider")
         }
         let provider = report.provider.trimmingCharacters(in: .whitespaces)
         if let automatic = UsageReader.automatic.first(where: { $0.caseInsensitiveCompare(provider) == .orderedSame || provider.caseInsensitiveCompare($0.components(separatedBy: " ")[0]) == .orderedSame }) {
-            return Response(ok: true, message: "O TimeCounter já lê o uso do \(automatic) sozinho")
+            return Response(ok: true, message: "TimeCounter already reads \(automatic) usage on its own")
         }
         guard let project = request.project.flatMap(project(named:)) ?? request.cwd.flatMap(project(forFolder:)) else {
-            let what = request.project.map { "Não existe projeto chamado \($0)" }
-                ?? "A pasta \(request.cwd ?? "") não está ligada a nenhum projeto"
+            let what = request.project.map { "There's no project called \($0)" }
+                ?? "The folder \(request.cwd ?? "") isn't linked to any project"
             return Response(ok: false, message: what)
         }
         let name = provider.prefix(1).uppercased() + provider.dropFirst()
@@ -286,8 +286,8 @@ final class TimerStore {
         addUsage([delta], to: project)
         let tokens = delta.input + delta.output
         return Response(ok: true, message: tokens > 0
-            ? "Anotei \(tokens.formatted(.number.locale(ptBR))) tokens do \(name) em \(project.name)"
-            : "Anotei que o \(name) trabalhou em \(project.name)")
+            ? "Noted \(tokens.formatted(.number.locale(Locale(identifier: "en_US")))) \(name) tokens in \(project.name)"
+            : "Noted that \(name) worked in \(project.name)")
     }
 
     // MARK: - AI usage
@@ -377,10 +377,10 @@ final class TimerStore {
     }
 
     func status() -> Response {
-        guard let current = running else { return Response(ok: true, message: "Nada contando agora") }
+        guard let current = running else { return Response(ok: true, message: "Nothing counting right now") }
         let info = summary(current)
         let elapsed = current.duration(at: .now).short
-        return Response(ok: true, message: "Contando \(info.task) (\(info.project)) há \(elapsed)", running: info)
+        return Response(ok: true, message: "Counting \(info.task) (\(info.project)) for \(elapsed)", running: info)
     }
 
     private func summary(_ entry: TimeEntry) -> Response.Running {

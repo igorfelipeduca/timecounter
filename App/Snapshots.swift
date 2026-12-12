@@ -55,7 +55,7 @@ enum Snapshots {
 
     static func capture(_ board: Board, dark: Bool, to url: URL) {
         let content = board.make()
-            .environment(\.locale, ptBR)
+            .environment(\.locale, appLocale)
             .environment(\.controlActiveState, .key)
         let root: AnyView = switch board.chrome {
         case .popover:
@@ -132,7 +132,7 @@ enum Snapshots {
             Board(name: "01e-popover-busca-sem-resultado", size: popoverSize, chrome: .popover) { popover(real(), search: "fatura") },
             Board(name: "01f-popover-claude-sem-conexao", size: popoverSize, chrome: .popover) {
                 let store = real()
-                store.serverError = "Não consegui escutar em ~/Library/Application Support/TimeCounter/timecounter.sock: Address already in use"
+                store.serverError = "Couldn't listen on ~/Library/Application Support/TimeCounter/timecounter.sock: Address already in use"
                 return popover(store)
             },
             Board(name: "02a-rastreamento", size: windowSize, chrome: .window) { window(real()) },
@@ -274,7 +274,7 @@ enum Snapshots {
             Board(name: "readme-4-relatorios", size: windowSize, chrome: .window) { window(sample(), .reports) },
             Board(name: "readme-5-editar-pasta", size: folderSize, chrome: .popover) {
                 let store = sample()
-                return AnyView(FolderEditor(folder: folder(store, "Novembro")).stored(store))
+                return AnyView(FolderEditor(folder: folder(store, "November")).stored(store))
             },
             Board(name: "06a-preferencias", size: CGSize(width: 500, height: 0), chrome: .window) {
                 AnyView(SettingsView(setup: .init(cli: true, hooks: true, mcp: true, skill: true)).stored(sample()))
@@ -363,11 +363,11 @@ enum SampleData {
 
         let pinecrest = Project(name: "Pinecrest", colorName: "blue", hourlyRate: 80, folderPath: "/Users/you/Projects/pinecrest")
         let greenfield = Project(name: "Greenfield", colorName: "green", hourlyRate: 95, folderPath: "/Users/you/Projects/greenfield")
-        let frota = Project(name: "Valley Farmers Cooperative Vehicle Fleet", colorName: "orange", hourlyRate: 80)
-        let padaria = Project(name: "Sunrise Bakery", colorName: "pink")
-        [pinecrest, greenfield, frota, padaria].forEach(context.insert)
-        let november = TaskFolder(name: "Novembro de 2026", project: pinecrest)
-        let october = TaskFolder(name: "Outubro de 2026", project: pinecrest)
+        let fleet = Project(name: "Valley Farmers Cooperative Vehicle Fleet", colorName: "orange", hourlyRate: 80)
+        let bakery = Project(name: "Sunrise Bakery", colorName: "pink")
+        [pinecrest, greenfield, fleet, bakery].forEach(context.insert)
+        let november = TaskFolder(name: "November 2026", project: pinecrest)
+        let october = TaskFolder(name: "October 2026", project: pinecrest)
         [november, october].forEach(context.insert)
 
         func task(_ name: String, _ project: Project, _ folder: TaskFolder? = nil, _ entries: [(Date, Date, EntrySource)]) -> TaskItem {
@@ -379,33 +379,33 @@ enum SampleData {
             return task
         }
 
-        let metas = task("PIN-214 Tela de metas", pinecrest, november, [
+        let metas = task("PIN-214 Goals screen", pinecrest, november, [
             (day(1, 14, 10), day(1, 17, 42), .claude),
             (day(2, 9, 30), day(2, 11, 5), .manual),
         ])
-        _ = task("Reunião semanal", pinecrest, november, [
+        _ = task("Weekly meeting", pinecrest, november, [
             (day(1, 15, 0), day(1, 16, 0), .manual),
             (day(36, 15, 0), day(36, 16, 0), .manual),
         ])
-        _ = task("PIN-180 Fluxo de cadastro", pinecrest, nil, [
+        _ = task("PIN-180 Sign-up flow", pinecrest, nil, [
             (day(34, 9, 0), day(34, 12, 30), .claude),
             (day(38, 14, 0), day(38, 17, 10), .manual),
         ])
-        _ = task("PIN-198 Exportar extrato em PDF com os lançamentos do mês e saldo", pinecrest, october, [
+        _ = task("PIN-198 Export the statement as a PDF with the month's transactions and balance", pinecrest, october, [
             (day(3, 22, 40), day(2, 1, 30), .claude),
             (day(5, 10, 0), day(5, 12, 30), .claude),
         ])
-        _ = task("Corrigir filtros do mapa que somem ao trocar de aba no Safari e no Chrome", greenfield, nil, [
+        _ = task("Fix map filters that disappear when switching tabs in Safari and Chrome", greenfield, nil, [
             (day(0, 8, 30), day(0, 10, 0), .claude),
             (day(1, 10, 0), day(1, 12, 15), .claude),
         ])
-        _ = task("Integração com a API de pagamentos", greenfield, nil, [
+        _ = task("Payments API integration", greenfield, nil, [
             (day(4, 13, 0), day(4, 18, 30), .manual),
         ])
-        _ = task("Relatório de quilometragem", frota, nil, [
+        _ = task("Mileage report", fleet, nil, [
             (day(2, 14, 0), day(2, 15, 45), .manual),
         ])
-        _ = task("Landing page", padaria, nil, [
+        _ = task("Landing page", bakery, nil, [
             (day(4, 9, 0), day(4, 10, 30), .manual),
         ])
 
@@ -425,7 +425,7 @@ enum SampleData {
         usage("Cursor", "", 3, pinecrest, input: 85_000, output: 0)
         usage("Claude Code", "claude-sonnet-5-5", 0, greenfield, input: 2_100, output: 228_400, cached: 39_800_000)
         usage("Claude Code", "claude-sonnet-5-5", 1, greenfield, input: 1_300, output: 196_900, cached: 31_100_000)
-        usage("Windsurf Cascade Enterprise", "", 4, padaria, input: 0, output: 0)
+        usage("Windsurf Cascade Enterprise", "", 4, bakery, input: 0, output: 0)
         usage("Claude Code", "claude-opus-5-5", 1, pinecrest, input: 700, output: 152_000, cached: 30_400_000, folder: "/Users/you/Projects/scratch")
 
         let running = TimeEntry(start: now.addingTimeInterval(-(85 * 60 + 7)), source: .claude, task: metas)

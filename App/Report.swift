@@ -7,11 +7,11 @@ enum ReportScale: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .day: "Dia"
-        case .week: "Semana"
-        case .month: "Mês"
-        case .year: "Ano"
-        case .custom: "Personalizado"
+        case .day: String(localized: "Day")
+        case .week: String(localized: "Week")
+        case .month: String(localized: "Month")
+        case .year: String(localized: "Year")
+        case .custom: String(localized: "Custom")
         }
     }
 
@@ -103,34 +103,41 @@ struct Report {
         .sorted { $0.seconds > $1.seconds }
     }
 
-    /// Semicolon-separated with decimal commas, the format Numbers and Excel open directly in pt-BR.
+    /// Numbers in the app's language, and semicolons between fields where the decimal mark is a comma, so
+    /// Numbers and Excel open the file directly in that language.
     func csv(now: Date) -> String {
-        let decimal = Decimal.FormatStyle.number.precision(.fractionLength(2)).grouping(.never).locale(ptBR)
-        var lines = ["Data;Início;Fim;Projeto;Tarefa;Horas;Valor (R$)"]
+        let decimal = Decimal.FormatStyle.number.precision(.fractionLength(2)).grouping(.never).locale(appLocale)
+        let separator = appLocale.decimalSeparator == "," ? ";" : ","
+        let header = [
+            String(localized: "Date"), String(localized: "Start time"), String(localized: "End time"),
+            String(localized: "Project"), String(localized: "Task"), String(localized: "Hours"),
+            String(localized: "Amount (\(Currency.symbol()))"),
+        ]
+        var lines = [header.map { Self.csvField($0, separator: separator) }.joined(separator: separator)]
         for entry in entries {
             let project = entry.task?.project
             let seconds = entry.duration(at: now)
             let hours = Decimal(seconds / 3600)
             let value = entry.amount(at: now)?.formatted(decimal) ?? ""
             lines.append([
-                entry.start.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(ptBR)),
+                entry.start.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(appLocale)),
                 entry.start.timeLabel,
                 entry.end?.timeLabel ?? "",
                 project?.name ?? "",
                 entry.task?.name ?? "",
                 hours.formatted(decimal),
                 value,
-            ].map(Self.csvField).joined(separator: ";"))
+            ].map { Self.csvField($0, separator: separator) }.joined(separator: separator))
         }
         return lines.joined(separator: "\n") + "\n"
     }
 
     /// Task names can come from Claude, so a leading `= + - @` gets a `'` and a spreadsheet shows it as text
     /// instead of running it as a formula.
-    static func csvField(_ value: String) -> String {
+    static func csvField(_ value: String, separator: String = ";") -> String {
         // Scalars, not Characters: "\r\n" is one Character and would slip past both checks.
         let value = value.unicodeScalars.first.map { "=+-@\t\r".unicodeScalars.contains($0) } == true ? "'" + value : value
-        guard value.unicodeScalars.contains(where: { ";\"\n\r".unicodeScalars.contains($0) }) else { return value }
+        guard value.unicodeScalars.contains(where: { (separator + "\"\n\r").unicodeScalars.contains($0) }) else { return value }
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 }
@@ -200,5 +207,5 @@ struct AISummary {
 
 extension Int {
     /// 2,4 mi · 481 mil · 640
-    var compact: String { formatted(.number.notation(.compactName).locale(ptBR)) }
+    var compact: String { formatted(.number.notation(.compactName).locale(appLocale)) }
 }

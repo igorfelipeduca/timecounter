@@ -53,45 +53,45 @@ struct ProjectEditor: View {
         let canSave = !name.isEmpty && !duplicateName && folderOwner == nil
 
         VStack(alignment: .leading, spacing: Theme.Space.l) {
-            Text(editing == nil ? "Novo projeto" : "Editar projeto").font(.zoomed(.title2))
+            Text(editing == nil ? "New Project" : "Edit Project").font(.zoomed(.title2))
             Form {
                 Section {
-                    TextField("Nome", text: $draft.name, prompt: Text("Ex: Pinecrest"))
+                    TextField("Name", text: $draft.name, prompt: Text("E.g. Pinecrest"))
                     if duplicateName {
-                        Warning(text: "Já existe um projeto com esse nome. O Claude procura projetos pelo nome.", isError: true)
+                        Warning(text: "There's already a project with this name. Claude looks projects up by name.", isError: true)
                     }
-                    LabeledContent("Cor") {
+                    LabeledContent("Color") {
                         ProjectColorPicker(selection: $draft.colorName)
                     }
-                    TextField("Valor por hora", value: $draft.hourlyRate, format: .currency(code: "BRL").locale(ptBR))
+                    TextField("Hourly rate", value: $draft.hourlyRate, format: .currency(code: Currency.code).locale(appLocale))
                 }
                 Section {
-                    LabeledContent("Pasta") {
+                    LabeledContent("Folder") {
                         HStack(spacing: Theme.Space.s) {
-                            Text(draft.folderPath.map(abbreviated) ?? "Nenhuma")
+                            Text(draft.folderPath.map(abbreviated) ?? String(localized: "None"))
                                 .foregroundStyle(draft.folderPath == nil ? .tertiary : .secondary)
                                 .lineLimit(1)
                                 .truncationMode(.head)
-                            Button(draft.folderPath == nil ? "Escolher…" : "Trocar…") {
+                            Button(draft.folderPath == nil ? "Choose…" : "Change…") {
                                 if let folder = chooseFolder() { draft.folderPath = folder }
                             }
                             .buttonStyle(.glass)
                             if draft.folderPath != nil {
-                                Button("Remover pasta", systemImage: "xmark") { draft.folderPath = nil }
+                                Button("Remove Folder", systemImage: "xmark") { draft.folderPath = nil }
                                     .labelStyle(.iconOnly)
                                     .buttonStyle(.glass)
                                     .buttonBorderShape(.circle)
-                                    .help("Remover pasta")
+                                    .help("Remove Folder")
                             }
                         }
                     }
                     if let folderOwner {
-                        Warning(text: "Essa pasta já está ligada a \(folderOwner.name).", isError: true)
+                        Warning(text: "This folder is already linked to \(folderOwner.name).", isError: true)
                     } else if folderMissing {
-                        Warning(text: "Pasta não encontrada. Se ela fica num disco externo, conecte o disco.", isError: false)
+                        Warning(text: "Folder not found. If it's on an external drive, connect the drive.", isError: false)
                     }
                 } footer: {
-                    Text("Quando o Claude trabalha nessa pasta ou dentro dela, o TimeCounter conta o tempo neste projeto.")
+                    Text("When Claude works in this folder or inside it, TimeCounter counts the time in this project.")
                         .font(.zoomed(.subheadline))
                         .foregroundStyle(.secondary)
                 }
@@ -100,14 +100,14 @@ struct ProjectEditor: View {
 
             HStack {
                 if let editing {
-                    Button("Apagar projeto", role: .destructive) {
+                    Button("Delete Project", role: .destructive) {
                         if editing.total(at: store.now) > 0 { confirmingDelete = true } else { delete(editing) }
                     }
                     .buttonStyle(.glass)
                     .foregroundStyle(.red)
                 }
                 Spacer()
-                Button("Cancelar", role: .cancel) { dismiss() }
+                Button("Cancel", role: .cancel) { dismiss() }
                     .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("OK") { save(editing) }
@@ -120,10 +120,10 @@ struct ProjectEditor: View {
         .frame(width: Zoom.size(520))
         .zoomedControls()
         .confirmationDialog(
-            "Apagar \(editing?.name ?? "") e \(editing?.total(at: store.now).short ?? "") registradas?",
+            "Delete \(editing?.name ?? "") and \(editing?.total(at: store.now).short ?? "") recorded?",
             isPresented: $confirmingDelete
         ) {
-            Button("Apagar", role: .destructive) { if let editing { delete(editing) } }
+            Button("Delete", role: .destructive) { if let editing { delete(editing) } }
         }
     }
 
@@ -149,7 +149,7 @@ struct ProjectEditor: View {
     }
 
     private struct Warning: View {
-        let text: String
+        let text: LocalizedStringKey
         let isError: Bool
 
         var body: some View {

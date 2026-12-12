@@ -38,7 +38,7 @@ enum Timemator {
     static func entries(store: URL) throws -> [ImportedEntry] {
         let files = FileManager.default
         guard files.fileExists(atPath: store.path) else {
-            throw IPCError(description: "Não achei o banco do Timemator em \(store.path)")
+            throw IPCError(description: "Couldn't find the Timemator database at \(store.path)")
         }
         let copy = files.temporaryDirectory.appending(path: "timecounter-import-\(UUID().uuidString)")
         try files.createDirectory(at: copy, withIntermediateDirectories: true)
@@ -57,7 +57,7 @@ enum Timemator {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         sqlite.waitUntilExit()
         guard sqlite.terminationStatus == 0 else {
-            throw IPCError(description: "Não consegui ler o banco do Timemator em \(store.path)")
+            throw IPCError(description: "Couldn't read the Timemator database at \(store.path)")
         }
         // sqlite3 prints nothing at all when the query has no rows.
         let rows = data.isEmpty ? [] : try JSONDecoder().decode([Row].self, from: data)

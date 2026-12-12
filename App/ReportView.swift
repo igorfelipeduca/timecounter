@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Relatórios: a period's bars per day, its entries, and on the right the tasks (which filter the report) and the totals.
+/// Reports: a period's bars per day, its entries, and on the right the tasks (which filter the report) and the totals.
 struct ReportView: View {
     @Environment(TimerStore.self) private var store
     @Environment(\.modelContext) private var context
@@ -39,7 +39,9 @@ struct ReportView: View {
         let periodEntries = entries.filter { interval.start <= $0.start && $0.start < interval.end }
         let report = Report(entries: periodEntries.filter(matchesFilter), interval: interval, now: now)
         let ai = AISummary(usage: usage, interval: interval, project: filterProject)
-        let range = "\(interval.start.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(ptBR))) a \(interval.end.addingTimeInterval(-1).formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(ptBR)))"
+        let firstDay = interval.start.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(appLocale))
+        let lastDay = interval.end.addingTimeInterval(-1).formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(appLocale))
+        let range = "\(firstDay) – \(lastDay)"
 
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -51,16 +53,16 @@ struct ReportView: View {
                     onNext: { move(1) }
                 ) {
                     if scale == .custom {
-                        Button("Mudar datas…") { pickingDates = true }
+                        Button("Change Dates…") { pickingDates = true }
                             .buttonStyle(.glass)
                             .popover(isPresented: $pickingDates, arrowEdge: .bottom) { datePicker }
                     }
                 }
                 if let filter {
                     HStack(spacing: Theme.Space.s) {
-                        Text("Só \(name(of: filter))")
+                        Text("Only \(name(of: filter))")
                             .lineLimit(1)
-                        Button("Mostrar tudo") { self.filter = nil }
+                        Button("Show All") { self.filter = nil }
                             .buttonStyle(.glass)
                             .controlSize(.small)
                     }
@@ -78,12 +80,12 @@ struct ReportView: View {
                 }
                 if report.entries.isEmpty {
                     EmptyState(
-                        title: "Nada registrado entre \(range)",
+                        title: "Nothing recorded from \(firstDay) to \(lastDay)",
                         systemImage: "chart.bar.xaxis",
-                        message: filter == nil ? "Escolha outro período no topo." : "Nada de \(name(of: filter!)) nesse período."
+                        message: filter == nil ? "Choose another period at the top." : "Nothing from \(name(of: filter!)) in this period."
                     ) {
                         if scale != .custom {
-                            Button("\(scale.title) anterior") { move(-1) }
+                            Button("Previous \(scale.title)") { move(-1) }
                                 .buttonStyle(.glass)
                         }
                     }
@@ -106,7 +108,7 @@ struct ReportView: View {
             ReportInspector(entries: periodEntries, filtered: report, now: now, filter: $filter, showMoney: $showMoney)
                 .inspectorColumnWidth(min: 220, ideal: 250, max: 340)
         }
-        .navigationTitle("Relatórios")
+        .navigationTitle("Reports")
         .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -115,10 +117,10 @@ struct ReportView: View {
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("Exportar CSV…") { exportCSV(report, range: range, now: now) }
-                    Button("Exportar PDF…") { exportPDF(report, range: range, now: now) }
+                    Button("Export CSV…") { exportCSV(report, range: range, now: now) }
+                    Button("Export PDF…") { exportPDF(report, range: range, now: now) }
                 } label: {
-                    Label("Exportar", systemImage: "square.and.arrow.up")
+                    Label("Export", systemImage: "square.and.arrow.up")
                         .foregroundStyle(.tint)
                         .toolbarMenuCircle()
                 }
@@ -126,27 +128,27 @@ struct ReportView: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .disabled(report.entries.isEmpty)
-                .help("Exportar CSV ou PDF")
+                .help("Export CSV or PDF")
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
-                Button("Tarefas e resumo", systemImage: "sidebar.right") { showInspector.toggle() }
+                Button("Tasks and Summary", systemImage: "sidebar.right") { showInspector.toggle() }
                     .toolbarCircle()
-                    .help("Mostrar ou esconder tarefas e resumo")
+                    .help("Show or hide tasks and summary")
             }
             .sharedBackgroundVisibility(.hidden)
         }
         .onChange(of: scale) { if scale == .custom { pickingDates = true } }
         .sheet(item: $entryEditor) { EntryEditor(target: $0) }
         .confirmationDialog(
-            "Apagar o registro de \(deleting?.duration(at: now).hm ?? "") em \(deleting?.task?.name ?? "")?",
+            "Delete the \(deleting?.duration(at: now).hm ?? "") entry in \(deleting?.task?.name ?? "")?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
         ) {
-            Button("Apagar", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let deleting { context.delete(deleting); store.save() }
             }
         }
-        .alert("Não consegui salvar o arquivo", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+        .alert("Couldn't save the file", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(exportError ?? "")
@@ -155,8 +157,8 @@ struct ReportView: View {
 
     private var datePicker: some View {
         Form {
-            DatePicker("De", selection: $customStart, displayedComponents: .date)
-            DatePicker("Até", selection: $customEnd, in: customStart..., displayedComponents: .date)
+            DatePicker("From", selection: $customStart, displayedComponents: .date)
+            DatePicker("To", selection: $customEnd, in: customStart..., displayedComponents: .date)
         }
         .padding(Theme.Space.l)
         .frame(width: Zoom.size(280))
@@ -212,7 +214,7 @@ struct ReportView: View {
 
     private func exportPDF(_ report: Report, range: String, now: Date) {
         let title = filter.map { "\(name(of: $0)) · \(range)" } ?? range
-        let document = ReportDocument(report: report, range: title, now: now).environment(\.locale, ptBR)
+        let document = ReportDocument(report: report, range: title, now: now).environment(\.locale, appLocale)
         let renderer = ImageRenderer(content: document)
         let data = NSMutableData()
         // shortcut: the whole report goes on one tall page; split into A4 pages if reports grow past ~3 pages.
@@ -243,22 +245,35 @@ struct ReportView: View {
 }
 
 extension ReportScale {
-    /// "6 de dezembro – 12 de dezembro de 2026", with the days in bold.
+    /// "December 6 – December 12, 2026", with the days in bold.
     func title(_ interval: DateInterval) -> Text {
         let first = interval.start
         let last = interval.end.addingTimeInterval(-1)
-        let year = last.formatted(.dateTime.year().locale(ptBR))
+        let year = last.formatted(.dateTime.year().locale(appLocale))
         switch self {
         case .day:
-            return Text("\(Text("\(first.weekdayTitle), \(first.dayMonth)").fontWeight(.bold)) de \(year)")
+            return Self.boldExceptYear(first, .dateTime.weekday(.wide).day().month(.wide).year())
         case .month:
-            let month = first.formatted(.dateTime.month(.wide).locale(ptBR))
-            return Text("\(Text(month.prefix(1).uppercased() + month.dropFirst()).fontWeight(.bold)) de \(year)")
+            return Self.boldExceptYear(first, .dateTime.month(.wide).year())
         case .year:
             return Text(year).fontWeight(.bold)
         case .week, .custom:
-            return Text("\(Text(first.dayMonth).fontWeight(.bold)) – \(Text(last.dayMonth).fontWeight(.bold)) de \(year)")
+            return Text("\(Text(first.dayMonth).fontWeight(.bold)) – \(Text(last.dayMonth).fontWeight(.bold)), \(year)")
         }
+    }
+
+    /// `date` in the app's language and word order, first letter capitalised, every part but the year in bold.
+    private static func boldExceptYear(_ date: Date, _ style: Date.FormatStyle) -> Text {
+        var text = date.formatted(style.locale(appLocale).attributed)
+        for run in text.runs where run.dateField != nil && run.dateField != .year {
+            text[run.range].inlinePresentationIntent = .stronglyEmphasized
+        }
+        if let first = text.characters.indices.first {
+            let range = first..<text.characters.index(after: first)
+            let attributes = text[range].runs.first?.attributes ?? AttributeContainer()
+            text.replaceSubrange(range, with: AttributedString(String(text.characters[range]).uppercased(), attributes: attributes))
+        }
+        return Text(text)
     }
 }
 
@@ -302,8 +317,8 @@ struct ReportChart: View {
         Chart {
             ForEach(segments) { segment in
                 BarMark(
-                    x: .value("Período", segment.bar, unit: bar),
-                    y: .value(showMoney ? "Valor" : "Horas", value(segment.seconds, segment.amount))
+                    x: .value("Period", segment.bar, unit: bar),
+                    y: .value(showMoney ? "Amount" : "Hours", value(segment.seconds, segment.amount))
                 )
                 .foregroundStyle(Theme.projectColor(segment.task.colorName))
                 .opacity(hovered == nil || hovered == segment.bar ? 1 : 0.5)
@@ -312,17 +327,17 @@ struct ReportChart: View {
                 let parts = bars[start]!
                 let seconds = parts.reduce(0) { $0 + $1.seconds }
                 let amount = parts.reduce(Decimal(0)) { $0 + $1.amount }
-                BarMark(x: .value("Período", start, unit: bar), y: .value("Topo", 0))
+                BarMark(x: .value("Period", start, unit: bar), y: .value("Top", 0))
                     .annotation(position: .top, spacing: 4) {
                         if showsTotals {
-                            Text(showMoney ? amount.brl : seconds.hm)
+                            Text(showMoney ? amount.money : seconds.hm)
                                 .font(.zoomed(.caption2).weight(.semibold).monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
                     }
             }
             if let hovered, let parts = bars[hovered] {
-                RuleMark(x: .value("Período", hovered, unit: bar))
+                RuleMark(x: .value("Period", hovered, unit: bar))
                     .opacity(0)
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(alignment: .leading, spacing: Theme.Space.xs) {
@@ -330,7 +345,7 @@ struct ReportChart: View {
                                 HStack(spacing: Theme.Space.m) {
                                     TaskLabel(task: part.task, font: .zoomed(.subheadline).weight(.semibold))
                                     Spacer(minLength: Theme.Space.s)
-                                    Text(part.amount > 0 ? "\(part.seconds.hm) · \(part.amount.brl)" : part.seconds.hm)
+                                    Text(part.amount > 0 ? "\(part.seconds.hm) · \(part.amount.money)" : part.seconds.hm)
                                         .font(.zoomed(.subheadline).monospacedDigit())
                                 }
                             }
@@ -351,7 +366,7 @@ struct ReportChart: View {
                 AxisGridLine()
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
-                        Text(showMoney ? Decimal(number).brl : (number * 3600).hm)
+                        Text(showMoney ? Decimal(number).money : (number * 3600).hm)
                     }
                 }
             }
@@ -365,7 +380,7 @@ struct ReportChart: View {
                 }
             }
         }
-        .accessibilityLabel("Gráfico de \(showMoney ? "valor" : "horas") do período")
+        .accessibilityLabel(showMoney ? "Chart of the period's amounts" : "Chart of the period's hours")
     }
 
     /// Totals fit on top of the bars of a week (7 days) or a year (12 months), not of a month's 30 days.
@@ -399,24 +414,24 @@ struct ReportChart: View {
     @ViewBuilder private func label(_ date: Date) -> some View {
         switch bar {
         case .hour:
-            Text(date.formatted(.dateTime.hour().locale(ptBR)))
+            Text(date.formatted(.dateTime.hour().locale(appLocale)))
         case .month:
-            Text(date.formatted(.dateTime.month(.abbreviated).locale(ptBR)).replacingOccurrences(of: ".", with: "").uppercased())
+            Text(date.formatted(.dateTime.month(.abbreviated).locale(appLocale)).replacingOccurrences(of: ".", with: "").uppercased())
         default:
             if report.interval.duration <= 8 * 86_400 {
                 VStack(spacing: 0) {
-                    Text(date.formatted(.dateTime.weekday(.abbreviated).locale(ptBR)).replacingOccurrences(of: ".", with: "").uppercased())
+                    Text(date.formatted(.dateTime.weekday(.abbreviated).locale(appLocale)).replacingOccurrences(of: ".", with: "").uppercased())
                         .fontWeight(.semibold)
-                    Text(date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(ptBR)))
+                    Text(date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(appLocale)))
                 }
             } else {
-                Text(date.formatted(.dateTime.day().locale(ptBR)))
+                Text(date.formatted(.dateTime.day().locale(appLocale)))
             }
         }
     }
 }
 
-/// Right column of Relatórios: hours or R$, the period's tasks (clicking one filters the report) and the summary.
+/// Right column of Reports: hours or amounts, the period's tasks (clicking one filters the report) and the summary.
 struct ReportInspector: View {
     let entries: [TimeEntry]
     let filtered: Report
@@ -437,18 +452,18 @@ struct ReportInspector: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Spacer()
-                Picker("Mostrar", selection: $showMoney) {
-                    Image(systemName: "clock").tag(false).accessibilityLabel("Horas")
-                    Image(systemName: "brazilianrealsign").tag(true).accessibilityLabel("Valor")
+                Picker("Show", selection: $showMoney) {
+                    Image(systemName: "clock").tag(false).accessibilityLabel("Hours")
+                    Image(systemName: Currency.systemImage).tag(true).accessibilityLabel("Amount")
                 }
                 .pickerStyle(.segmented)
                 .buttonBorderShape(.capsule)
                 .labelsHidden()
                 .fixedSize()
-                .help("Mostrar horas ou valor")
+                .help("Show hours or amount")
             }
             .padding(Theme.Space.m)
-            Text("Tarefas")
+            Text("Tasks")
                 .font(.zoomed(.caption).weight(.semibold))
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)
@@ -460,7 +475,7 @@ struct ReportInspector: View {
             .scrollContentBackground(.hidden)
             Divider()
             VStack(alignment: .trailing, spacing: 2) {
-                Text("Resumo")
+                Text("Summary")
                     .font(.zoomed(.caption).weight(.semibold))
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
@@ -498,7 +513,7 @@ struct ReportInspector: View {
                     .lineLimit(1)
                     .help(node.name)
                 Spacer(minLength: Theme.Space.s)
-                Text(showMoney ? (node.amount?.brl ?? "—") : node.seconds.hm)
+                Text(showMoney ? (node.amount?.money ?? "—") : node.seconds.hm)
                     .font(.zoomed(.subheadline).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -547,9 +562,9 @@ struct ReportTable: View {
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: Theme.Space.l, verticalSpacing: Theme.Space.s) {
             GridRow {
-                Text("Projeto e tarefas")
-                Text("Horas").gridColumnAlignment(.trailing)
-                Text("Valor").gridColumnAlignment(.trailing)
+                Text("Project and tasks")
+                Text("Hours").gridColumnAlignment(.trailing)
+                Text("Amount").gridColumnAlignment(.trailing)
             }
             .font(.zoomed(.caption, scale: scale))
             .foregroundStyle(.secondary)
@@ -561,7 +576,7 @@ struct ReportTable: View {
                         Text(project.name).fontWeight(.semibold).lineLimit(2)
                     }
                     Text(project.seconds.short).monospacedDigit().fontWeight(.semibold)
-                    Text(project.amount?.brl ?? "—").monospacedDigit().fontWeight(.semibold)
+                    Text(project.amount?.money ?? "—").monospacedDigit().fontWeight(.semibold)
                 }
                 ForEach(project.tasks) { task in
                     GridRow {
@@ -575,7 +590,7 @@ struct ReportTable: View {
             GridRow {
                 Text("Total").fontWeight(.bold)
                 Text(report.seconds.short).monospacedDigit().fontWeight(.bold)
-                Text(report.amount.brl).monospacedDigit().fontWeight(.bold)
+                Text(report.amount.money).monospacedDigit().fontWeight(.bold)
             }
         }
         .font(.zoomed(.body, scale: scale))
@@ -591,11 +606,11 @@ struct ReportDocument: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Relatório de horas").font(.title.weight(.bold))
+                Text("Hours report").font(.title.weight(.bold))
                 Text(range).foregroundStyle(.secondary)
             }
             ReportTable(report: report, scale: 1)
-            Text("Gerado pelo TimeCounter em \(now.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().hour().minute().locale(ptBR)))")
+            Text("Generated by TimeCounter on \(now.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().hour().minute().locale(appLocale)))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -119,8 +119,6 @@ enum Theme {
     }
 }
 
-let ptBR = Locale(identifier: "pt_BR")
-
 extension TimeInterval {
     /// "45min", "1h 25min", "12h".
     var short: String {
@@ -143,27 +141,23 @@ extension TimeInterval {
     }
 }
 
-extension Decimal {
-    var brl: String { formatted(.currency(code: "BRL").locale(ptBR)) }
-}
-
 extension Date {
-    /// "sáb, 12/12".
+    /// "Sat, 12/12".
     var dayLabel: String {
-        formatted(.dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).locale(ptBR))
+        formatted(.dateTime.weekday(.abbreviated).day(.twoDigits).month(.twoDigits).locale(appLocale))
             .replacingOccurrences(of: ".", with: "")
     }
 
-    var timeLabel: String { formatted(.dateTime.hour().minute().locale(ptBR)) }
+    var timeLabel: String { formatted(.dateTime.hour().minute().locale(appLocale)) }
 
-    /// "Quinta-feira".
+    /// "Thursday".
     var weekdayTitle: String {
-        let name = formatted(.dateTime.weekday(.wide).locale(ptBR))
+        let name = formatted(.dateTime.weekday(.wide).locale(appLocale))
         return name.prefix(1).uppercased() + name.dropFirst()
     }
 
-    /// "10 de dezembro".
-    var dayMonth: String { formatted(.dateTime.day().month(.wide).locale(ptBR)) }
+    /// "December 10".
+    var dayMonth: String { formatted(.dateTime.day().month(.wide).locale(appLocale)) }
 }
 
 struct ProjectDot: View {

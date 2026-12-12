@@ -61,8 +61,8 @@ struct PlayerButton: View {
         .buttonStyle(.plain)
         .disabled(task == nil)
         .keyboardShortcut(.space, modifiers: [])
-        .accessibilityLabel(state.isRunning ? "Parar" : "Continuar \(task?.name ?? "")")
-        .help(state.isRunning ? "Parar" : "Continuar")
+        .accessibilityLabel(state.isRunning ? "Stop" : "Resume \(task?.name ?? "")")
+        .help(state.isRunning ? "Stop" : "Resume")
     }
 }
 
@@ -83,12 +83,12 @@ struct PlayCircle: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isRunning ? "Parar" : "Iniciar")
-        .help(isRunning ? "Parar" : "Iniciar")
+        .accessibilityLabel(isRunning ? "Stop" : "Start")
+        .help(isRunning ? "Stop" : "Start")
     }
 }
 
-/// "NOVEMBRO DE 2026" above a task name.
+/// The folder, as "NOVEMBER 2026", above a task name.
 struct FolderCaption: View {
     let text: String
 
@@ -112,7 +112,7 @@ struct TaskLabel: View {
             if showsFolder, let folder = task?.folder?.name {
                 FolderCaption(text: folder)
             }
-            Text(task?.name ?? "Nenhuma tarefa")
+            Text(task?.name ?? String(localized: "No task"))
                 .font(font ?? .zoomed(.body))
                 .foregroundStyle(task == nil ? .secondary : .primary)
                 .lineLimit(1)
@@ -122,25 +122,29 @@ struct TaskLabel: View {
 }
 
 /// One entry: end over start, the project's colour bar, folder and task, value and duration.
-/// A running entry reads "agora" and ticks in the accent colour.
+/// A running entry reads "now" and ticks in the accent colour.
 struct EntryLine: View {
     let entry: TimeEntry
     let now: Date
     var showsFolder = true
+
+    /// Wide enough for "10:00 AM" where the region writes 12-hour times.
+    private static let timeWidth: CGFloat = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: appLocale)?.contains("a") == true ? 60 : 44
 
     var body: some View {
         let running = entry.end == nil
         let duration = entry.duration(at: now)
         HStack(spacing: Theme.Space.m) {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(entry.end?.timeLabel ?? "agora")
+                Text(entry.end?.timeLabel ?? String(localized: "now"))
                     .fontWeight(.medium)
                     .foregroundStyle(running ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 Text(entry.start.timeLabel)
                     .foregroundStyle(.secondary)
             }
             .font(.zoomed(.caption).monospacedDigit())
-            .frame(width: Zoom.size(44), alignment: .trailing)
+            .lineLimit(1)
+            .frame(width: Zoom.size(Self.timeWidth), alignment: .trailing)
             Capsule()
                 .fill(Theme.projectColor(entry.task?.colorName ?? "blue"))
                 .frame(width: Theme.barWidth)
@@ -149,12 +153,12 @@ struct EntryLine: View {
                 Image(systemName: "sparkle")
                     .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
-                    .help("Contado pelo Claude")
+                    .help("Counted by Claude")
                     .accessibilityLabel("via Claude")
             }
             Spacer(minLength: Theme.Space.s)
             if let amount = entry.amount(at: now) {
-                Text(amount.brl)
+                Text(amount.money)
                     .font(.zoomed(.body).weight(.semibold).monospacedDigit())
             }
             Text(running ? duration.clock : duration.hm)
@@ -168,7 +172,7 @@ struct EntryLine: View {
     }
 }
 
-/// "Quinta-feira, 10 de dezembro" with the day's value and hours, above the day's card.
+/// "Thursday, December 10" with the day's value and hours, above the day's card.
 struct DayHeader: View {
     let day: Date
     let amount: Decimal?
@@ -180,7 +184,7 @@ struct DayHeader: View {
                 .lineLimit(1)
             Spacer(minLength: Theme.Space.s)
             if let amount {
-                Text(amount.brl)
+                Text(amount.money)
             }
             Text(seconds.hm)
                 .frame(minWidth: Zoom.size(56), alignment: .trailing)
@@ -250,12 +254,12 @@ struct EntriesList: View {
             .contentShape(.rect)
             .onTapGesture(count: 2) { onEdit(entry) }
             .contextMenu {
-                Button("Editar registro…") { onEdit(entry) }
+                Button("Edit Entry…") { onEdit(entry) }
                 if let task = entry.task, entry.end != nil {
-                    Button("Continuar \(task.name)") { store.start(task) }
+                    Button("Resume \(task.name)") { store.start(task) }
                 }
                 Divider()
-                Button("Apagar registro…", role: .destructive) { onDelete(entry) }
+                Button("Delete Entry…", role: .destructive) { onDelete(entry) }
             }
     }
 }
@@ -275,7 +279,7 @@ struct MiniPlayer: View {
                     .font(.zoomed(.headline).monospacedDigit())
                     .fontDesign(.rounded)
                     .foregroundStyle(state.isRunning ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                Text(state.entry?.task?.name ?? "Nenhuma tarefa")
+                Text(state.entry?.task?.name ?? String(localized: "No task"))
                     .font(.zoomed(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -325,9 +329,9 @@ struct ProjectColorPicker: View {
 
 /// The one empty-state piece: what's missing, what to do, and the action that fixes it.
 struct EmptyState<Actions: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
-    let message: String
+    let message: LocalizedStringKey
     @ViewBuilder let actions: Actions
 
     var body: some View {
@@ -343,9 +347,10 @@ struct EmptyState<Actions: View>: View {
 
 /// Whole-app problem at the top of a screen: what failed, and the action that retries it.
 struct ProblemBanner: View {
-    let title: String
+    let title: LocalizedStringKey
+    /// The system's own words for the failure, shown as they are.
     let detail: String
-    let actionTitle: String
+    let actionTitle: LocalizedStringKey
     let action: () -> Void
 
     var body: some View {

@@ -34,8 +34,8 @@
 - **A skill for your agents.** Setup writes a `timecounter` skill into the global skills folder of Claude Code, Codex and Cursor, so any of them knows how to start and stop the timer and report its tokens.
 - **Text size.** ⌘+ and ⌘− scale the window and the menu bar popover, ⌘0 resets.
 - **Light and dark**, accent colour, increased contrast and reduced transparency all follow the system.
-
-The interface is in Brazilian Portuguese and amounts are in reais (R$).
+- **English, Portuguese and Spanish.** English by default; pick another language in Settings and the app reopens in it. Dates and numbers follow your Mac's region.
+- **Any currency.** Amounts start in your region's currency and can be switched in Settings to another one, like dollars, euros or reais. Switching relabels amounts without converting them.
 
 <p align="center">
   <img src="docs/screenshots/menu-bar.png" width="300" alt="Menu bar popover in light mode">
@@ -65,7 +65,7 @@ The app is signed and notarized by Apple, so it opens without warnings.
 
 ## Connect it to your AI agents
 
-In **Preferências › Agentes de IA**, click **Instalar comando e conectar aos agentes**, or run this once in a terminal:
+In **Settings › AI Agents**, click **Install Command and Connect to Agents**, or run this once in a terminal:
 
 ```sh
 /Applications/TimeCounter.app/Contents/Helpers/timecounter setup
@@ -78,7 +78,7 @@ Setup does four things:
 - registers the MCP server with `claude mcp add --scope user timecounter`;
 - writes the `timecounter` skill to `skills/timecounter/SKILL.md` inside `~/.claude`, `~/.codex` and `~/.cursor`, for each agent installed. The app rewrites it when a new version changes it.
 
-After that, sending a prompt in a project folder starts the timer for the project whose folder matches, and the entry ends at the last activity once the session has been quiet for the idle limit (10 minutes by default, adjustable in Preferências).
+After that, sending a prompt in a project folder starts the timer for the project whose folder matches, and the entry ends at the last activity once the session has been quiet for the idle limit (10 minutes by default, adjustable in Settings).
 
 ### AI usage
 

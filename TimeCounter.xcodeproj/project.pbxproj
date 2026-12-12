@@ -30,6 +30,7 @@
 		78A79829AB351D0F66920E00 /* Snapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E015BED59BD7671F660C306 /* Snapshots.swift */; };
 		7B6553ED737CC7428939FEED /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C3EAF96A872B7FC7FE0D43 /* Models.swift */; };
 		87299DD3576B3BF121281468 /* CommandServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8549C09FA8BDF6D22A29E64 /* CommandServer.swift */; };
+		880174B69E70E596D082643A /* AIUsageCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 366E7427A018E139572C3176 /* AIUsageCard.swift */; };
 		89123562B92826F62FFC73FC /* FolderEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107B81AFEAEB4610CC8E384D /* FolderEditor.swift */; };
 		8C88544B265AA445EAF3B70F /* Timemator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EAE16483C673522F50530AA /* Timemator.swift */; };
 		8DA476F7D8F14215FD9573E1 /* ReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C3213F6543904CBB3878A96 /* ReportView.swift */; };
@@ -79,6 +80,7 @@
 		23B94798E1C3E610F1A714B0 /* TimerStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerStoreTests.swift; sourceTree = "<group>"; };
 		24FF7D23B6E5F4E6A415E6E0 /* TimeCounter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TimeCounter.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2B2D611E29447553E4611E14 /* TimeCounterTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TimeCounterTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		366E7427A018E139572C3176 /* AIUsageCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIUsageCard.swift; sourceTree = "<group>"; };
 		3A39817495CA7B7AA267B35C /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		3EAE16483C673522F50530AA /* Timemator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timemator.swift; sourceTree = "<group>"; };
 		436D53882D5C69087887BDA9 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
@@ -148,6 +150,7 @@
 		B8288476594BFEF659533866 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				366E7427A018E139572C3176 /* AIUsageCard.swift */,
 				3A39817495CA7B7AA267B35C /* AppIcon.icon */,
 				D8549C09FA8BDF6D22A29E64 /* CommandServer.swift */,
 				4F30B9CEB3C305DEE3FD6419 /* Components.swift */,
@@ -328,6 +331,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				880174B69E70E596D082643A /* AIUsageCard.swift in Sources */,
 				3C68C3B932AEE25C9E096C7A /* AgentSkill.swift in Sources */,
 				5737179661430F4CA3DEC276 /* ClaudeSetup.swift in Sources */,
 				87299DD3576B3BF121281468 /* CommandServer.swift in Sources */,
@@ -481,6 +485,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = TimeCounter;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -500,6 +505,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = TimeCounter;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

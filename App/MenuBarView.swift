@@ -5,6 +5,7 @@ import SwiftUI
 struct MenuBarView: View {
     @Environment(TimerStore.self) private var store
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Query(MenuBarView.recentDescriptor) private var recentEntries: [TimeEntry]
     @Query(sort: \TaskItem.name) private var allTasks: [TaskItem]
     @State private var search: String
@@ -60,17 +61,15 @@ struct MenuBarView: View {
                 .sorted { ($0.lastStart ?? .distantPast) > ($1.lastStart ?? .distantPast) }
                 .prefix(8))
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            TextField("Buscar tarefa", text: $search)
-                .textFieldStyle(.plain)
-                .padding(.leading, 26)
-                .padding(.trailing, Theme.Space.s)
-                .frame(height: 28)
-                .overlay(alignment: .leading) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, Theme.Space.s)
-                }
-                .glassEffect(.regular, in: .capsule)
+            HStack(spacing: Theme.Space.s) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Buscar tarefa", text: $search)
+                    .textFieldStyle(.plain)
+            }
+            .padding(.horizontal, Theme.Space.m)
+            .frame(height: Zoom.size(30))
+            .glassEffect(.regular, in: .capsule)
             Text(query.isEmpty ? "Tarefas recentes" : "Resultados")
                 .font(.zoomed(.caption).weight(.semibold))
                 .textCase(.uppercase)
@@ -150,30 +149,35 @@ struct MenuBarView: View {
     private var footer: some View {
         HStack {
             Menu {
-                SettingsLink { Text("Preferências…") }
+                // Without a Dock icon the app isn't active, and the window would open behind the others.
+                Button("Preferências…") {
+                    openSettings()
+                    NSApp.activate()
+                }
                 Divider()
                 Button("Sair do TimeCounter") { NSApp.terminate(nil) }
             } label: {
                 Image(systemName: "gearshape")
+                    .font(.zoomed(.body))
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Preferências e sair")
             .help("Preferências e sair")
             Spacer()
             Button(action: openMainWindow) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                Label("Abrir TimeCounter", systemImage: "macwindow")
+                    .font(.zoomed(.body))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Abrir TimeCounter")
-            .help("Abrir TimeCounter")
+            .buttonStyle(.glass)
+            .help("Abrir a janela do TimeCounter")
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, Theme.Space.m)
-        .padding(.bottom, Theme.Space.m)
-        .padding(.top, Theme.Space.xs)
+        .padding(.horizontal, Theme.Space.l)
+        .padding(.bottom, Theme.Space.l)
+        .padding(.top, Theme.Space.s)
     }
 
     private func openMainWindow() {
@@ -212,38 +216,19 @@ struct PlayerHeader: View {
             }
             TaskLabel(task: entry?.task, font: .zoomed(.title3).weight(.semibold))
                 .padding(.leading, 44)
-            HStack(spacing: Theme.Space.m) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(entry.map { $0.end?.timeLabel ?? "agora" } ?? "--:--")
-                    Text(entry?.start.timeLabel ?? "--:--")
-                }
-                .font(.zoomed(.caption).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: Zoom.size(36), alignment: .trailing)
-                Capsule()
-                    .fill(Theme.hairline)
-                    .frame(width: 1, height: 28)
-                Text(status)
+            // The only note kept: after an automatic pause the time since then didn't count.
+            if case let .paused(at, idleMinutes) = state.status {
+                Text("Pausei às \(at.timeLabel) depois de \(idleMinutes) min sem atividade do Claude")
                     .font(.zoomed(.subheadline))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 44)
             }
         }
         .padding(Theme.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.bandFill, in: .rect(cornerRadius: Theme.cardRadius))
         .padding([.horizontal, .top], Theme.Space.m)
-    }
-
-    private var status: String {
-        switch state.status {
-        case .running(viaClaude: true): "O Claude tá contando enquanto você trabalha"
-        case .running: "Contando. O play acima para"
-        case .stopped: "Parado. O play continua essa tarefa"
-        case let .paused(at, idleMinutes): "Pausei às \(at.timeLabel) depois de \(idleMinutes) min sem atividade do Claude"
-        case .empty: "Nada contado ainda"
-        }
     }
 }
 

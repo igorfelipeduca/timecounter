@@ -68,13 +68,9 @@ struct TimelineScreen: View {
         .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Picker("Escala", selection: $scale) {
-                    Text("Dia").tag(Scale.day)
-                    Text("Semana").tag(Scale.week)
-                }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
+                ToolbarSegments(options: [("Dia", Scale.day), ("Semana", Scale.week)], selection: $scale)
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(item: $entryEditor) { EntryEditor(target: $0) }
         .confirmationDialog(

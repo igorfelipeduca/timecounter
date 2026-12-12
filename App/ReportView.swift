@@ -110,13 +110,9 @@ struct ReportView: View {
         .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Picker("Período", selection: $scale) {
-                    ForEach(ReportScale.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
-                .fixedSize()
+                ToolbarSegments(options: ReportScale.allCases.map { ($0.title, $0) }, selection: $scale)
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Exportar CSV…") { exportCSV(report, range: range, now: now) }

@@ -242,6 +242,9 @@ enum Snapshots {
             Board(name: "08b-zoom-140-popover", size: CGSize(width: popoverSize.width * 1.4, height: 0), chrome: .popover, zoom: 1.4) {
                 popover(counting(real()))
             },
+            Board(name: "08d-zoom-140-linha-do-tempo", size: CGSize(width: windowSize.width * 1.4, height: windowSize.height * 1.4), chrome: .window, zoom: 1.4) {
+                window(counting(real()), .timeline)
+            },
             Board(name: "08c-zoom-80-rastreamento", size: windowSize, chrome: .window, zoom: 0.8) { window(real()) },
             Board(name: "09a-mes-atual", size: windowSize, chrome: .window) { window(sample()) },
             Board(name: "09b-mes-passado", size: windowSize, chrome: .window) {
@@ -275,6 +278,9 @@ enum Snapshots {
             },
             Board(name: "06a-preferencias", size: CGSize(width: 500, height: 0), chrome: .window) {
                 AnyView(SettingsView(setup: .init(cli: true, hooks: true, mcp: true, skill: true)).stored(sample()))
+            },
+            Board(name: "06c-preferencias-pausa-personalizada", size: CGSize(width: 500, height: 0), chrome: .window) {
+                AnyView(SettingsView(setup: .init(cli: true, hooks: true, mcp: true, skill: true), customPause: true).stored(sample()))
             },
             Board(name: "06b-preferencias-falta-instalar-e-erro", size: CGSize(width: 500, height: 0), chrome: .window) {
                 let store = sample()

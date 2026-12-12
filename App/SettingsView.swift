@@ -4,9 +4,15 @@ struct SettingsView: View {
     @Environment(TimerStore.self) private var store
     @State private var setup: ClaudeSetup.Status
     @State private var setupError: String?
+    /// Whether the auto-pause menu is on "Personalizado", which shows the minutes field.
+    @State private var customPause: Bool?
 
-    init(setup: ClaudeSetup.Status? = nil) {
+    static let pausePresets = [5, 10, 15, 30, 60]
+
+    /// `customPause` lets the snapshot boards show the minutes field without changing the saved setting.
+    init(setup: ClaudeSetup.Status? = nil, customPause: Bool? = nil) {
         _setup = State(initialValue: setup ?? ClaudeSetup.status())
+        _customPause = State(initialValue: customPause)
     }
 
     var body: some View {
@@ -23,11 +29,25 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Stepper(value: $store.idleMinutes, in: 1...120) {
-                    Text("Pausar sozinho após \(store.idleMinutes) min sem atividade do Claude")
+                Picker("Pausar sozinho depois de", selection: pauseChoice) {
+                    ForEach(Self.pausePresets, id: \.self) { Text("\($0) min").tag(Int?.some($0)) }
+                    Divider()
+                    Text("Personalizado").tag(Int?.none)
+                }
+                if isCustomPause {
+                    LabeledContent("Minutos sem atividade") {
+                        HStack(spacing: Theme.Space.s) {
+                            TextField("Minutos", value: pauseMinutes, format: .number)
+                                .labelsHidden()
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: Zoom.size(56))
+                            Stepper("Minutos", value: pauseMinutes, in: Self.pauseRange)
+                                .labelsHidden()
+                        }
+                    }
                 }
             } footer: {
-                Text("O tempo conta até a última atividade. Timers que você inicia à mão nunca pausam sozinhos.")
+                Text("Pausa quando o Claude fica esse tempo sem atividade, e o tempo conta até a última atividade. Timers que você inicia à mão nunca pausam sozinhos.")
                     .font(.zoomed(.subheadline))
                     .foregroundStyle(.secondary)
             }
@@ -53,6 +73,31 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: Zoom.size(500))
         .onAppear { setup = ClaudeSetup.status() }
+    }
+
+    private static let pauseRange = 1...240
+
+    private var isCustomPause: Bool {
+        customPause ?? !Self.pausePresets.contains(store.idleMinutes)
+    }
+
+    /// The menu's choice: a preset's minutes, or nil for "Personalizado".
+    private var pauseChoice: Binding<Int?> {
+        Binding(
+            get: { isCustomPause ? nil : store.idleMinutes },
+            set: { minutes in
+                customPause = minutes == nil
+                if let minutes { store.idleMinutes = minutes }
+            }
+        )
+    }
+
+    /// Typed minutes, kept inside `pauseRange`.
+    private var pauseMinutes: Binding<Int> {
+        Binding(
+            get: { store.idleMinutes },
+            set: { store.idleMinutes = min(max($0, Self.pauseRange.lowerBound), Self.pauseRange.upperBound) }
+        )
     }
 
     /// "Claude Code, Codex e Cursor": the agents found on this Mac.

@@ -155,14 +155,10 @@ struct TrackingView: View {
         .zoomedControls()
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Picker("Mostrar", selection: $withTimeOnly) {
-                    Text("Todas").tag(false)
-                    Text("Com tempo").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .buttonBorderShape(.capsule)
-                .help("Com tempo: só as tarefas com registros no mês")
+                ToolbarSegments(options: [("Todas", false), ("Com tempo", true)], selection: $withTimeOnly)
+                    .help("Com tempo: só as tarefas com registros no mês")
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .navigation) {
                 Menu {
                     Button("Novo projeto…") { projectEditor = .new }

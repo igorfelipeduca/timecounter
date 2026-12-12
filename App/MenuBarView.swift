@@ -9,6 +9,7 @@ struct MenuBarView: View {
     @Query(MenuBarView.recentDescriptor) private var recentEntries: [TimeEntry]
     @Query(sort: \TaskItem.name) private var allTasks: [TaskItem]
     @State private var search: String
+    @State private var popover = WindowRef()
 
     init(initialSearch: String = "") {
         _search = State(initialValue: initialSearch)
@@ -51,6 +52,7 @@ struct MenuBarView: View {
             footer
         }
         .frame(width: Zoom.size(Theme.popoverWidth))
+        .background(WindowReader(ref: popover))
     }
 
     @ViewBuilder private var taskList: some View {
@@ -149,11 +151,7 @@ struct MenuBarView: View {
     private var footer: some View {
         HStack {
             Menu {
-                // Without a Dock icon the app isn't active, and the window would open behind the others.
-                Button("Preferências…") {
-                    openSettings()
-                    NSApp.activate()
-                }
+                Button("Preferências…") { leavePopover { openSettings() } }
                 Divider()
                 Button("Sair do TimeCounter") { NSApp.terminate(nil) }
             } label: {
@@ -176,13 +174,21 @@ struct MenuBarView: View {
             .help("Abrir a janela do TimeCounter")
         }
         .padding(.horizontal, Theme.Space.l)
-        .padding(.bottom, Theme.Space.l)
+        .padding(.bottom, Theme.Space.xl)
         .padding(.top, Theme.Space.s)
     }
 
     private func openMainWindow() {
-        openWindow(id: "main")
+        leavePopover { openWindow(id: "main") }
+    }
+
+    /// Opens a window in front and closes the popover, which otherwise stays over it.
+    private func leavePopover(_ open: () -> Void) {
+        let window = popover.window
+        open()
+        // Without a Dock icon the app isn't active, and the window would open behind the others.
         NSApp.activate()
+        window?.close()
     }
 
     static func uniqueTasks(_ entries: [TimeEntry], limit: Int) -> [TaskItem] {
@@ -269,5 +275,34 @@ struct MenuBarLabel: View {
         }
         image.isTemplate = true
         return image
+    }
+}
+
+/// The window a view is in, for actions on the window itself.
+final class WindowRef {
+    weak var window: NSWindow?
+}
+
+/// Keeps `ref` pointing at the window this background is in.
+struct WindowReader: NSViewRepresentable {
+    let ref: WindowRef
+
+    func makeNSView(context: Context) -> NSView { Reader(ref: ref) }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    final class Reader: NSView {
+        let ref: WindowRef
+
+        init(ref: WindowRef) {
+            self.ref = ref
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            ref.window = window
+        }
     }
 }

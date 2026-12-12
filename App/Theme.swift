@@ -86,6 +86,8 @@ enum Theme {
     static let hairline = Color.primary.opacity(0.08)
     /// Bars that compare amounts inside a card, like each AI's share of the tokens.
     static let shareFill = Color.accentColor.opacity(0.5)
+    /// The chosen option of a toolbar segmented picker.
+    static let selectedFill = Color.primary.opacity(0.12)
     /// Width of the coloured bar beside an entry or timeline block.
     static let barWidth: CGFloat = 2.5
 

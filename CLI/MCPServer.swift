@@ -20,6 +20,17 @@ enum MCPServer {
              required: ["task"]),
         tool("stop_timer", "Para de contar o tempo. Use quando a tarefa terminar."),
         tool("list_projects", "Lista os projetos, as pastas ligadas a eles e suas tarefas."),
+        tool("report_usage",
+             "Anota quantos tokens uma IA gastou no projeto da pasta atual. O Claude Code e o Codex já são lidos sozinhos; use para as outras.",
+             properties: [
+                "provider": ["type": "string", "description": "Nome da IA, ex: \"Cursor\""],
+                "model": ["type": "string", "description": "Modelo usado, se souber"],
+                "input_tokens": ["type": "integer"],
+                "output_tokens": ["type": "integer"],
+                "tokens": ["type": "integer", "description": "Total, quando não dá pra separar entrada e saída"],
+                "project": ["type": "string", "description": "Nome do projeto. Omita para usar o projeto ligado à pasta atual."],
+             ],
+             required: ["provider"]),
     ]
 
     static func tool(_ name: String, _ description: String, properties: [String: Any] = [:], required: [String] = []) -> [String: Any] {
@@ -63,6 +74,11 @@ enum MCPServer {
         case "start_task":
             request = Request(command: .start, task: arguments["task"] as? String,
                               project: arguments["project"] as? String, cwd: cwd, source: "claude")
+        case "report_usage":
+            let report = UsageReport(provider: arguments["provider"] as? String ?? "", model: arguments["model"] as? String,
+                                     inputTokens: arguments["input_tokens"] as? Int, outputTokens: arguments["output_tokens"] as? Int,
+                                     tokens: arguments["tokens"] as? Int)
+            request = Request(command: .usage, project: arguments["project"] as? String, cwd: cwd, usage: report)
         default:
             return text("Ferramenta desconhecida: \(name)", isError: true)
         }

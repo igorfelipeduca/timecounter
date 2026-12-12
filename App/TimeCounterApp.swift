@@ -31,6 +31,9 @@ struct TimeCounterApp: App {
         #endif
         store.startTicking()
         store.startServer()
+        store.startReadingUsage()
+        // Keeps the agents' skill in step with this version once the command is installed.
+        if ClaudeSetup.status().cli && !AgentSkill.isInstalled { try? AgentSkill.install() }
         // The menu's ⌘+ needs Shift on most layouts; ⌘= is the same key without it.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,

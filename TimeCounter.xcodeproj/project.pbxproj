@@ -9,10 +9,13 @@
 /* Begin PBXBuildFile section */
 		0319E71FAC6019B91B7371A5 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F30B9CEB3C305DEE3FD6419 /* Components.swift */; };
 		0653536011EB799B0DB8D9D8 /* ClaudeSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = EABD0FF3B48A476060E39E31 /* ClaudeSetup.swift */; };
+		06CDC6CBB1D7CAB986EFDE90 /* AgentSkill.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF818FD30C4E0449B07037DC /* AgentSkill.swift */; };
 		084F942B45A5EFB950FEAE53 /* TimeCounterCLI in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = ADB08BE2C1ECC5660633099D /* TimeCounterCLI */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1A961070A0312DB21C43CA09 /* IPC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64DE38EE54D5FF8608F1581D /* IPC.swift */; };
+		1C348F2C7B028B0EF136CA7F /* UsageReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E46BB6196095FEF6182CE3 /* UsageReader.swift */; };
 		1EFBE18291C97ABF8D2A687E /* TimerStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23B94798E1C3E610F1A714B0 /* TimerStoreTests.swift */; };
 		36296F7B38B493579E2D139B /* Gallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9FF6FCC05E659C6364E56F /* Gallery.swift */; };
+		3C68C3B932AEE25C9E096C7A /* AgentSkill.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF818FD30C4E0449B07037DC /* AgentSkill.swift */; };
 		3E8CAD872664DED05088EA99 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B0C2E4425CCDDBF492C4EFD /* MenuBarView.swift */; };
 		42FEC18BD450119CB48C7C2D /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 714E54A3A0E374A6E4E82E60 /* MCPServer.swift */; };
 		431B6DBBCF8CA66856C01FF8 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69EB979A3EB896412D56683 /* Theme.swift */; };
@@ -33,8 +36,11 @@
 		9441AEEA9BDE3DB2630AD08B /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C3DA4493E7F2F65EE459AB9 /* main.swift */; };
 		96E22B15A1355E512E6BD703 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 436D53882D5C69087887BDA9 /* MainView.swift */; };
 		9DC876C0F4DEB37F634D14C0 /* Report.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0206735F477BDFF193B62BDB /* Report.swift */; };
+		9DE5159B9703AF3221D6FE97 /* UsageReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E46BB6196095FEF6182CE3 /* UsageReader.swift */; };
 		AB9D93736A0EAF2D9F54F7BD /* IPC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64DE38EE54D5FF8608F1581D /* IPC.swift */; };
+		B914E08B9C85EBE4CFBFC3A8 /* UsageReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E46BB6196095FEF6182CE3 /* UsageReader.swift */; };
 		BAD4531F29881F91DD0A8EB7 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69EB979A3EB896412D56683 /* Theme.swift */; };
+		DCCBB319855EC19A94AE2ABF /* AgentSkill.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF818FD30C4E0449B07037DC /* AgentSkill.swift */; };
 		E9A5B12183245E9243756D6F /* CommandServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8549C09FA8BDF6D22A29E64 /* CommandServer.swift */; };
 		EA6293FC27FCE7DD77E0CCED /* TimelineScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA19F72E18F5C6390AE06C7 /* TimelineScreen.swift */; };
 		F0CBF5CF21ED77080803D519 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3A39817495CA7B7AA267B35C /* AppIcon.icon */; };
@@ -89,6 +95,8 @@
 		9EA19F72E18F5C6390AE06C7 /* TimelineScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineScreen.swift; sourceTree = "<group>"; };
 		ADB08BE2C1ECC5660633099D /* TimeCounterCLI */ = {isa = PBXFileReference; includeInIndex = 0; path = TimeCounterCLI; sourceTree = BUILT_PRODUCTS_DIR; };
 		AE9FF6FCC05E659C6364E56F /* Gallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gallery.swift; sourceTree = "<group>"; };
+		BF818FD30C4E0449B07037DC /* AgentSkill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSkill.swift; sourceTree = "<group>"; };
+		D0E46BB6196095FEF6182CE3 /* UsageReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageReader.swift; sourceTree = "<group>"; };
 		D8549C09FA8BDF6D22A29E64 /* CommandServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandServer.swift; sourceTree = "<group>"; };
 		E69EB979A3EB896412D56683 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		EA16B23935857143875D196D /* TimeCounter.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TimeCounter.entitlements; sourceTree = "<group>"; };
@@ -100,8 +108,10 @@
 		56A85AFCC8D8C32E1F79FC62 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				BF818FD30C4E0449B07037DC /* AgentSkill.swift */,
 				EABD0FF3B48A476060E39E31 /* ClaudeSetup.swift */,
 				64DE38EE54D5FF8608F1581D /* IPC.swift */,
+				D0E46BB6196095FEF6182CE3 /* UsageReader.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -287,10 +297,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DCCBB319855EC19A94AE2ABF /* AgentSkill.swift in Sources */,
 				0653536011EB799B0DB8D9D8 /* ClaudeSetup.swift in Sources */,
 				4C2A1224642B46F9B914CEB2 /* IPC.swift in Sources */,
 				42FEC18BD450119CB48C7C2D /* MCPServer.swift in Sources */,
 				8C88544B265AA445EAF3B70F /* Timemator.swift in Sources */,
+				1C348F2C7B028B0EF136CA7F /* UsageReader.swift in Sources */,
 				9441AEEA9BDE3DB2630AD08B /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -299,6 +311,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				06CDC6CBB1D7CAB986EFDE90 /* AgentSkill.swift in Sources */,
 				620A5DE2D04B69FB1B10831F /* ClaudeSetup.swift in Sources */,
 				E9A5B12183245E9243756D6F /* CommandServer.swift in Sources */,
 				1A961070A0312DB21C43CA09 /* IPC.swift in Sources */,
@@ -307,6 +320,7 @@
 				431B6DBBCF8CA66856C01FF8 /* Theme.swift in Sources */,
 				5CBA47533838B336B04A7FF3 /* TimerStore.swift in Sources */,
 				1EFBE18291C97ABF8D2A687E /* TimerStoreTests.swift in Sources */,
+				9DE5159B9703AF3221D6FE97 /* UsageReader.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -314,6 +328,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3C68C3B932AEE25C9E096C7A /* AgentSkill.swift in Sources */,
 				5737179661430F4CA3DEC276 /* ClaudeSetup.swift in Sources */,
 				87299DD3576B3BF121281468 /* CommandServer.swift in Sources */,
 				0319E71FAC6019B91B7371A5 /* Components.swift in Sources */,
@@ -332,6 +347,7 @@
 				F32AA957A814B9878539C5E2 /* TimeCounterApp.swift in Sources */,
 				EA6293FC27FCE7DD77E0CCED /* TimelineScreen.swift in Sources */,
 				F11A8AE446C2AD0404D0D82F /* TimerStore.swift in Sources */,
+				B914E08B9C85EBE4CFBFC3A8 /* UsageReader.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -3,7 +3,7 @@ import SwiftData
 
 // CloudKit sync requires every attribute to have a default and every relationship to be optional.
 
-let timeCounterSchema = Schema([Project.self, TaskFolder.self, TaskItem.self, TimeEntry.self])
+let timeCounterSchema = Schema([Project.self, TaskFolder.self, TaskItem.self, TimeEntry.self, AIUsage.self])
 
 @Model
 final class Project {
@@ -15,6 +15,7 @@ final class Project {
     var createdAt: Date = Date.now
     @Relationship(deleteRule: .cascade, inverse: \TaskItem.project) var tasks: [TaskItem]? = []
     @Relationship(deleteRule: .cascade, inverse: \TaskFolder.project) var folders: [TaskFolder]? = []
+    @Relationship(deleteRule: .cascade, inverse: \AIUsage.project) var usage: [AIUsage]? = []
 
     init(name: String, colorName: String = "blue", hourlyRate: Decimal = 0, folderPath: String? = nil) {
         self.name = name
@@ -170,4 +171,31 @@ extension Sequence where Element == TimeEntry {
         let amounts = compactMap { $0.amount(at: now) }
         return amounts.isEmpty ? nil : amounts.reduce(0, +)
     }
+}
+
+/// Tokens one AI spent in one folder, in one day, with one model. Session logs and `timecounter usage` add to it.
+@Model
+final class AIUsage {
+    var provider: String = ""
+    /// Empty when the provider didn't say.
+    var model: String = ""
+    /// Start of the local day.
+    var day: Date = Date.now
+    var inputTokens: Int = 0
+    var outputTokens: Int = 0
+    /// Cache reads and writes.
+    var cachedTokens: Int = 0
+    /// Where the agent ran; usage from a folder no project claims yet waits here until one does.
+    var folder: String = ""
+    var project: Project?
+
+    init(provider: String, model: String, day: Date, folder: String, project: Project?) {
+        self.provider = provider
+        self.model = model
+        self.day = day
+        self.folder = folder
+        self.project = project
+    }
+
+    var totalTokens: Int { inputTokens + outputTokens + cachedTokens }
 }

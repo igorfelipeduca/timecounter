@@ -1,13 +1,15 @@
 import Foundation
 
-/// Installs the `timecounter` command and connects it to Claude Code: hooks in ~/.claude/settings.json
-/// and the MCP server through `claude mcp add`. Used by the Preferences button and `timecounter setup`.
+/// Installs the `timecounter` command and connects it to the AI agents: hooks in ~/.claude/settings.json,
+/// the MCP server through `claude mcp add`, and the skill in every agent's skills folder.
+/// Used by the Preferences button and `timecounter setup`.
 nonisolated enum ClaudeSetup {
     struct Status: Equatable {
         var cli: Bool
         var hooks: Bool
         var mcp: Bool
-        var isComplete: Bool { cli && hooks && mcp }
+        var skill: Bool
+        var isComplete: Bool { cli && hooks && mcp && skill }
     }
 
     static let hookEvents = ["UserPromptSubmit", "PostToolUse", "Stop"]
@@ -25,7 +27,7 @@ nonisolated enum ClaudeSetup {
             ((hooksJSON[event] as? [[String: Any]]) ?? []).contains(where: isOurs)
         }
         let mcp = (readJSON(claudeJSONURL)?["mcpServers"] as? [String: Any])?["timecounter"] != nil
-        return Status(cli: cli, hooks: hooks, mcp: mcp)
+        return Status(cli: cli, hooks: hooks, mcp: mcp, skill: AgentSkill.isInstalled)
     }
 
     static func install(helper: URL) throws {
@@ -33,6 +35,7 @@ nonisolated enum ClaudeSetup {
         if !current.cli { try installLink(to: helper) }
         if !current.hooks { try installHooks() }
         if !current.mcp { try installMCP() }
+        if !current.skill { try AgentSkill.install() }
     }
 
     private static func installLink(to helper: URL) throws {

@@ -259,12 +259,12 @@ enum Snapshots {
                 return AnyView(FolderEditor(folder: folder(store, "Novembro")).stored(store))
             },
             Board(name: "06a-preferencias", size: CGSize(width: 500, height: 0), chrome: .window) {
-                AnyView(SettingsView(setup: .init(cli: true, hooks: true, mcp: true)).stored(sample()))
+                AnyView(SettingsView(setup: .init(cli: true, hooks: true, mcp: true, skill: true)).stored(sample()))
             },
             Board(name: "06b-preferencias-falta-instalar-e-erro", size: CGSize(width: 500, height: 0), chrome: .window) {
                 let store = sample()
                 store.serverError = "Address already in use"
-                return AnyView(SettingsView(setup: .init(cli: false, hooks: false, mcp: true)).stored(store))
+                return AnyView(SettingsView(setup: .init(cli: false, hooks: false, mcp: true, skill: false)).stored(store))
             },
         ]
     }

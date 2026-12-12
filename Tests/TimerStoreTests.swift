@@ -200,3 +200,85 @@ struct ImportTests {
         #expect(pinecrest.taskList.count == 3)
     }
 }
+
+@MainActor
+struct UsageTests {
+    let root = FileManager.default.temporaryDirectory.appending(path: "tc-usage-\(UUID().uuidString)")
+
+    func write(_ name: String, _ lines: [String], append: Bool = false) throws {
+        let url = root.appending(path: name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let text = lines.map { $0 + "\n" }.joined()
+        if append, let handle = try? FileHandle(forWritingTo: url) {
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(text.utf8))
+            try handle.close()
+        } else {
+            try Data(text.utf8).write(to: url)
+        }
+    }
+
+    func assistant(_ id: String, input: Int, output: Int, model: String = "claude-opus-5-5") -> String {
+        #"{"type":"assistant","cwd":"/tmp/tc-tests/pinecrest","timestamp":"2026-12-10T14:00:00.123Z","message":{"id":"\#(id)","model":"\#(model)","usage":{"input_tokens":\#(input),"output_tokens":\#(output),"cache_read_input_tokens":100,"cache_creation_input_tokens":10}}}"#
+    }
+
+    @Test func claudeLogsCountEachMessageOnceAndOnlyReadNewLines() throws {
+        let claude = root.appending(path: "claude"), codex = root.appending(path: "codex")
+        try write("claude/p/session.jsonl", [
+            assistant("msg_1", input: 5, output: 40),
+            assistant("msg_1", input: 5, output: 40), // the same reply split in two lines
+            #"{"type":"user","cwd":"/tmp/tc-tests/pinecrest","timestamp":"2026-12-10T14:00:01Z","message":{"role":"user"}}"#,
+            assistant("msg_2", input: 1, output: 0, model: "<synthetic>"),
+        ])
+        var state = UsageScanState()
+        let first = UsageReader.scan(&state, claudeRoot: claude, codexRoot: codex)
+        #expect(first == [UsageDelta(provider: "Claude Code", model: "claude-opus-5-5", cwd: "/tmp/tc-tests/pinecrest",
+                                     date: first.first?.date ?? .now, input: 5, output: 40, cached: 110)])
+        #expect(UsageReader.scan(&state, claudeRoot: claude, codexRoot: codex).isEmpty)
+
+        try write("claude/p/session.jsonl", [assistant("msg_3", input: 2, output: 3)], append: true)
+        // A resumed session repeats old messages in a new file.
+        try write("claude/p/resumed.jsonl", [assistant("msg_1", input: 5, output: 40)])
+        let second = UsageReader.scan(&state, claudeRoot: claude, codexRoot: codex)
+        #expect(second.map(\.output) == [3])
+    }
+
+    @Test func codexTotalsBecomeDeltas() throws {
+        func tokens(_ input: Int, _ cached: Int, _ output: Int) -> String {
+            #"{"timestamp":"2026-12-10T15:00:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":\#(input),"cached_input_tokens":\#(cached),"output_tokens":\#(output)}}}}"#
+        }
+        try write("codex/2026/12/10/rollout-1.jsonl", [
+            #"{"timestamp":"2026-12-10T15:00:00.000Z","type":"session_meta","payload":{"cwd":"/tmp/tc-tests/pinecrest"}}"#,
+            #"{"timestamp":"2026-12-10T15:00:00.000Z","type":"turn_context","payload":{"cwd":"/tmp/tc-tests/pinecrest","model":"gpt-5-codex"}}"#,
+            tokens(100, 30, 20),
+            tokens(100, 30, 20), // only the rate limits changed
+            tokens(250, 80, 50),
+        ])
+        var state = UsageScanState()
+        let deltas = UsageReader.scan(&state, claudeRoot: root.appending(path: "claude"), codexRoot: root.appending(path: "codex"))
+        #expect(deltas.map { [$0.input, $0.output, $0.cached] } == [[70, 20, 30], [100, 30, 50]])
+        #expect(deltas.allSatisfy { $0.model == "gpt-5-codex" && $0.provider == "Codex" })
+    }
+
+    @Test func usageAddsUpPerDayAndSkipsProvidersReadFromLogs() throws {
+        let store = TimerStore(container: try ModelContainer(for: timeCounterSchema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        let project = Project(name: "Pinecrest", folderPath: "/tmp/tc-tests/pinecrest")
+        store.context.insert(project)
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        let delta = UsageDelta(provider: "Claude Code", model: "claude-opus-5-5", cwd: "/tmp/tc-tests/pinecrest/app", date: day, input: 5, output: 40, cached: 110)
+        store.addUsage([delta, delta, UsageDelta(provider: "Claude Code", model: "x", cwd: "/elsewhere", date: day, input: 1)])
+        let rows = try store.context.fetch(FetchDescriptor<AIUsage>())
+        #expect(rows.filter { $0.project == project }.map(\.totalTokens) == [310])
+
+        let later = Project(name: "Greenfield", folderPath: "/elsewhere")
+        store.context.insert(later)
+        store.attachUnlinkedUsage()
+        #expect(later.usage?.map(\.inputTokens) == [1])
+
+        let cwd = "/tmp/tc-tests/pinecrest"
+        #expect(store.handle(Request(command: .usage, cwd: cwd, usage: UsageReport(provider: "claude", tokens: 99))).message.contains("já lê"))
+        let cursor = store.handle(Request(command: .usage, cwd: cwd, usage: UsageReport(provider: "cursor", tokens: 1200)))
+        #expect(cursor.ok)
+        #expect(try store.context.fetch(FetchDescriptor<AIUsage>()).contains { $0.provider == "Cursor" && $0.inputTokens == 1200 })
+    }
+}

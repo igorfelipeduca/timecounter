@@ -19,6 +19,8 @@ final class TimerStore {
 
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var server: CommandServer?
+    @ObservationIgnored private var usageTimer: Timer?
+    @ObservationIgnored private var readingUsage = false
 
     init(container: ModelContainer) {
         self.container = container
@@ -244,6 +246,8 @@ final class TimerStore {
             return Response(ok: true, message: "Parei \(task) com \(current.duration(at: .now).short)")
         case .importEntries:
             return importEntries(request.entries ?? [])
+        case .usage:
+            return reportUsage(request)
         case .projects:
             let list = projects.map { project in
                 Response.ProjectSummary(name: project.name, folder: project.folderPath, tasks: project.taskList.map(\.name))
@@ -260,6 +264,116 @@ final class TimerStore {
             start(task: request.task, in: project, source: source)
             return status()
         }
+    }
+
+    /// An agent saying how many tokens it spent. Providers read from their logs are skipped so they count once.
+    func reportUsage(_ request: Request) -> Response {
+        guard let report = request.usage, !report.provider.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return Response(ok: false, message: "Diga qual IA com --provider")
+        }
+        let provider = report.provider.trimmingCharacters(in: .whitespaces)
+        if let automatic = UsageReader.automatic.first(where: { $0.caseInsensitiveCompare(provider) == .orderedSame || provider.caseInsensitiveCompare($0.components(separatedBy: " ")[0]) == .orderedSame }) {
+            return Response(ok: true, message: "O TimeCounter já lê o uso do \(automatic) sozinho")
+        }
+        guard let project = request.project.flatMap(project(named:)) ?? request.cwd.flatMap(project(forFolder:)) else {
+            let what = request.project.map { "Não existe projeto chamado \($0)" }
+                ?? "A pasta \(request.cwd ?? "") não está ligada a nenhum projeto"
+            return Response(ok: false, message: what)
+        }
+        let name = provider.prefix(1).uppercased() + provider.dropFirst()
+        let delta = UsageDelta(provider: name, model: report.model ?? "", cwd: request.cwd ?? "", date: .now,
+                               input: report.inputTokens ?? report.tokens ?? 0, output: report.outputTokens ?? 0)
+        addUsage([delta], to: project)
+        let tokens = delta.input + delta.output
+        return Response(ok: true, message: tokens > 0
+            ? "Anotei \(tokens.formatted(.number.locale(ptBR))) tokens do \(name) em \(project.name)"
+            : "Anotei que o \(name) trabalhou em \(project.name)")
+    }
+
+    // MARK: - AI usage
+
+    static var usageStateURL: URL { IPC.directory.appending(path: "usage-scan.json") }
+
+    /// Reads new token usage from the Claude Code and Codex logs now and every two minutes.
+    func startReadingUsage() {
+        readUsage()
+        usageTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.readUsage() }
+        }
+    }
+
+    func readUsage() {
+        guard !readingUsage else { return }
+        readingUsage = true
+        let url = Self.usageStateURL
+        Task {
+            let (deltas, state) = await Task.detached {
+                var state = (try? JSONDecoder().decode(UsageScanState.self, from: Data(contentsOf: url))) ?? UsageScanState()
+                return (UsageReader.scan(&state), state)
+            }.value
+            addUsage(deltas)
+            attachUnlinkedUsage()
+            // Written after the tokens are saved, so a crash in between reads them again instead of losing them.
+            if let data = try? JSONEncoder().encode(state) { try? data.write(to: url, options: .atomic) }
+            readingUsage = false
+        }
+    }
+
+    private struct UsageKey: Hashable {
+        var provider: String
+        var model: String
+        var day: Date
+        var folder: String
+        var project: PersistentIdentifier?
+    }
+
+    /// Adds tokens to the day's row for each provider, model and folder. Without `fixed`, the project is the
+    /// one whose folder holds the log's folder, or none yet.
+    func addUsage(_ deltas: [UsageDelta], to fixed: Project? = nil) {
+        guard !deltas.isEmpty else { return }
+        var rows: [UsageKey: AIUsage] = [:]
+        for row in (try? context.fetch(FetchDescriptor<AIUsage>())) ?? [] {
+            rows[UsageKey(provider: row.provider, model: row.model, day: row.day, folder: row.folder, project: row.project?.persistentModelID)] = row
+        }
+        var byFolder: [String: Project?] = [:]
+        for delta in deltas {
+            let target: Project?
+            if let fixed {
+                target = fixed
+            } else if let known = byFolder[delta.cwd] {
+                target = known
+            } else {
+                target = self.project(forFolder: delta.cwd)
+                byFolder[delta.cwd] = .some(target)
+            }
+            let day = Calendar.current.startOfDay(for: delta.date)
+            let key = UsageKey(provider: delta.provider, model: delta.model, day: day, folder: delta.cwd, project: target?.persistentModelID)
+            let row: AIUsage
+            if let existing = rows[key] {
+                row = existing
+            } else {
+                row = AIUsage(provider: delta.provider, model: delta.model, day: day, folder: delta.cwd, project: target)
+                context.insert(row)
+                rows[key] = row
+            }
+            row.inputTokens += delta.input
+            row.outputTokens += delta.output
+            row.cachedTokens += delta.cached
+        }
+        save()
+    }
+
+    /// Gives usage that ran in a folder no project had to the project that holds that folder now.
+    func attachUnlinkedUsage() {
+        let unlinked = (try? context.fetch(FetchDescriptor<AIUsage>(predicate: #Predicate { $0.project == nil }))) ?? []
+        guard !unlinked.isEmpty else { return }
+        var changed = false
+        for row in unlinked {
+            guard let project = project(forFolder: row.folder) else { continue }
+            row.project = project
+            changed = true
+        }
+        if changed { save() }
     }
 
     func status() -> Response {

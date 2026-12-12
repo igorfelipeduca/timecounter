@@ -2,7 +2,7 @@ import Foundation
 
 /// One request line from the CLI to the app over the Unix socket.
 nonisolated struct Request: Codable {
-    enum Command: String, Codable { case status, start, stop, heartbeat, projects, importEntries }
+    enum Command: String, Codable { case status, start, stop, heartbeat, projects, importEntries, usage }
 
     var command: Command
     var task: String?
@@ -11,6 +11,17 @@ nonisolated struct Request: Codable {
     /// "claude" when the request comes from the MCP server or a hook, "manual" otherwise.
     var source: String?
     var entries: [ImportedEntry]?
+    var usage: UsageReport?
+}
+
+/// Tokens an agent reports about itself with `timecounter usage`.
+nonisolated struct UsageReport: Codable {
+    var provider: String
+    var model: String?
+    var inputTokens: Int?
+    var outputTokens: Int?
+    /// A single total, for agents that don't split input and output.
+    var tokens: Int?
 }
 
 /// A finished entry from another time tracker.

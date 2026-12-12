@@ -31,14 +31,15 @@ struct SettingsView: View {
                     .font(.zoomed(.subheadline))
                     .foregroundStyle(.secondary)
             }
-            Section("Claude Code") {
+            Section("Agentes de IA") {
                 StatusRow(title: "Comando timecounter", ok: setup.cli, detail: ClaudeSetup.linkURL.path)
                 StatusRow(title: "Hooks (play e pausa automáticos)", ok: setup.hooks, detail: "~/.claude/settings.json")
                 StatusRow(title: "Servidor MCP (nome das tarefas)", ok: setup.mcp, detail: "claude mcp add")
+                StatusRow(title: "Skill do TimeCounter", ok: setup.skill, detail: agentNames)
                 if !setup.isComplete {
                     HStack {
                         Spacer()
-                        Button("Instalar comando e conectar ao Claude", action: install)
+                        Button("Instalar comando e conectar aos agentes", action: install)
                             .buttonStyle(.glassProminent)
                     }
                 }
@@ -52,6 +53,13 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: Zoom.size(500))
         .onAppear { setup = ClaudeSetup.status() }
+    }
+
+    /// "Claude Code, Codex e Cursor": the agents found on this Mac.
+    private var agentNames: String {
+        let names = AgentSkill.installedAgents.map(\.name)
+        guard let last = names.last else { return "nenhum agente encontrado" }
+        return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " e " + last
     }
 
     private func install() {

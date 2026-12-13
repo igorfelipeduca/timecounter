@@ -74,6 +74,8 @@ struct ReportView: View {
                     .frame(height: Zoom.size(240))
                     .padding(.horizontal, Theme.Space.xl)
                     .padding(.vertical, Theme.Space.l)
+                    // A day with many tasks makes the hover tip taller than the chart; it draws over what follows.
+                    .zIndex(1)
                 Divider()
                 if !report.entries.isEmpty || !ai.providers.isEmpty {
                     AIUsageCard(summary: ai, wholeProject: wholeProject, unlinkedTokens: filter == nil ? ai.unlinkedTokens : nil)
@@ -318,7 +320,8 @@ struct ReportChart: View {
             ForEach(segments) { segment in
                 BarMark(
                     x: .value("Period", segment.bar, unit: bar),
-                    y: .value(showMoney ? "Amount" : "Hours", value(segment.seconds, segment.amount))
+                    y: .value(showMoney ? "Amount" : "Hours", value(segment.seconds, segment.amount)),
+                    width: .ratio(Self.barWidth)
                 )
                 .foregroundStyle(Theme.projectColor(segment.task.colorName))
                 .opacity(hovered == nil || hovered == segment.bar ? 1 : 0.5)
@@ -336,31 +339,48 @@ struct ReportChart: View {
                         }
                     }
             }
-            if let hovered, let parts = bars[hovered] {
-                RuleMark(x: .value("Period", hovered, unit: bar))
-                    .opacity(0)
-                    .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                            ForEach(parts.sorted { $0.seconds > $1.seconds }) { part in
-                                HStack(spacing: Theme.Space.m) {
-                                    TaskLabel(task: part.task, font: .zoomed(.subheadline).weight(.semibold))
-                                    Spacer(minLength: Theme.Space.s)
-                                    Text(part.amount > 0 ? "\(part.seconds.hm) · \(part.amount.money)" : part.seconds.hm)
-                                        .font(.zoomed(.subheadline).monospacedDigit())
-                                }
-                            }
-                        }
-                        .padding(Theme.Space.m)
-                        .frame(width: Zoom.size(280))
-                        .glassEffect(.regular, in: .rect(cornerRadius: Theme.rowRadius))
-                    }
-            }
         }
         .chartXScale(domain: report.interval.start...report.interval.end)
         .chartXSelection(value: Binding(
             get: { hovered },
             set: { hovered = $0.flatMap { calendar.dateInterval(of: bar, for: $0)?.start } }
         ))
+        .chartOverlay { proxy in
+            // Outside the chart's marks, where Liquid Glass renders like any other floating layer.
+            GeometryReader { geometry in
+                if let hovered, let parts = bars[hovered], let plot = proxy.plotFrame.map({ geometry[$0] }),
+                   let interval = calendar.dateInterval(of: bar, for: hovered),
+                   let left = proxy.position(forX: interval.start), let right = proxy.position(forX: interval.end) {
+                    let tail = CGSize(width: Zoom.size(8), height: Zoom.size(16))
+                    let width = Zoom.size(280) + tail.width
+                    let center = plot.minX + (left + right) / 2
+                    let reach = (right - left) * Self.barWidth / 2 + Zoom.size(2)
+                    // Beside the bar so it never covers it: on the right when it fits, otherwise on the left.
+                    let onRight = center + reach + width <= geometry.size.width
+                    let x = onRight ? center + reach : max(0, center - reach - width)
+                    let total = value(parts.reduce(0) { $0 + $1.seconds }, parts.reduce(Decimal(0)) { $0 + $1.amount })
+                    let barTop = plot.minY + (proxy.position(forY: total) ?? plot.height)
+                    // The tail sits beside the first row and points at the top of the bar.
+                    let y = max(plot.minY, barTop - Theme.Space.m - Zoom.size(14))
+                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                        ForEach(parts.sorted { $0.seconds > $1.seconds }) { part in
+                            HStack(spacing: Theme.Space.m) {
+                                TaskLabel(task: part.task, font: .zoomed(.subheadline).weight(.semibold))
+                                Spacer(minLength: Theme.Space.s)
+                                Text(part.amount > 0 ? "\(part.seconds.hm) · \(part.amount.money)" : part.seconds.hm)
+                                    .font(.zoomed(.subheadline).monospacedDigit())
+                            }
+                        }
+                    }
+                    .padding(Theme.Space.m)
+                    .padding(onRight ? .leading : .trailing, tail.width)
+                    .frame(width: width)
+                    .glassEffect(.regular, in: TipBubble(tailOnLeading: onRight, tailY: barTop - y, tail: tail, cornerRadius: Theme.rowRadius))
+                    .offset(x: x, y: y)
+                    .allowsHitTesting(false)
+                }
+            }
+        }
         .chartYAxis {
             AxisMarks(position: .leading) { value in
                 AxisGridLine()
@@ -400,6 +420,9 @@ struct ReportChart: View {
         }
     }
 
+    /// Share of each period's width that its bar fills.
+    private static let barWidth = 2.0 / 3
+
     /// Same stacking order on every launch, so a project keeps its place in the bar.
     private static func stackOrder(_ a: Segment, _ b: Segment) -> Bool {
         let left: (Date, String, String) = (a.bar, a.task.project?.name ?? "", a.task.name)
@@ -428,6 +451,42 @@ struct ReportChart: View {
                 Text(date.formatted(.dateTime.day().locale(appLocale)))
             }
         }
+    }
+}
+
+/// The hover tip's outline: a rounded rectangle with a tail on one side pointing at `tailY`,
+/// drawn as one path so the glass edge runs around the tail too.
+nonisolated private struct TipBubble: Shape {
+    let tailOnLeading: Bool
+    let tailY: CGFloat
+    let tail: CGSize
+    let cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let body = CGRect(x: tailOnLeading ? rect.minX + tail.width : rect.minX, y: rect.minY,
+                          width: rect.width - tail.width, height: rect.height)
+        let radius = min(cornerRadius, body.height / 2)
+        let half = tail.height / 2
+        // Kept off the rounded corners.
+        let y = max(body.minY + radius + half, min(tailY, body.maxY - radius - half))
+        var path = Path()
+        path.move(to: CGPoint(x: body.midX, y: body.minY))
+        path.addArc(tangent1End: CGPoint(x: body.maxX, y: body.minY), tangent2End: CGPoint(x: body.maxX, y: body.maxY), radius: radius)
+        if !tailOnLeading {
+            path.addLine(to: CGPoint(x: body.maxX, y: y - half))
+            path.addLine(to: CGPoint(x: rect.maxX, y: y))
+            path.addLine(to: CGPoint(x: body.maxX, y: y + half))
+        }
+        path.addArc(tangent1End: CGPoint(x: body.maxX, y: body.maxY), tangent2End: CGPoint(x: body.minX, y: body.maxY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: body.minX, y: body.maxY), tangent2End: CGPoint(x: body.minX, y: body.minY), radius: radius)
+        if tailOnLeading {
+            path.addLine(to: CGPoint(x: body.minX, y: y + half))
+            path.addLine(to: CGPoint(x: rect.minX, y: y))
+            path.addLine(to: CGPoint(x: body.minX, y: y - half))
+        }
+        path.addArc(tangent1End: CGPoint(x: body.minX, y: body.minY), tangent2End: CGPoint(x: body.maxX, y: body.minY), radius: radius)
+        path.closeSubpath()
+        return path
     }
 }
 

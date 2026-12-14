@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leobrqz/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip"><b>Download for Windows 10 / 11</b> (x64 ZIP)</a>
+  <a href="https://github.com/leobrqz/timecounter/releases/latest/download/TimeCounter-portable.zip"><b>Download for Windows 10 / 11</b> (x64 ZIP)</a>
   ·
   <a href="https://github.com/igorfelipeduca/timecounter/releases/latest"><b>Download for macOS 26+</b> (DMG)</a>
   ·
@@ -62,7 +62,7 @@
 
 The portable app runs on Windows 10 and 11 (x64) with the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). You can skip the [developer tools](#windows-development).
 
-1. [Download TimeCounter for Windows](https://github.com/leobrqz/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip).
+1. [Download TimeCounter for Windows](https://github.com/leobrqz/timecounter/releases/latest/download/TimeCounter-portable.zip).
 2. Right-click `TimeCounter-portable.zip` and choose **Extract All**. Keep both files together.
 3. Double-click **`TimeCounter.exe`**. The timer appears in the system tray.
 

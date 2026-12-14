@@ -126,6 +126,13 @@ fn hooks(v: &mut Value, exe: &str, agent: &str) -> Result<(), String> {
     }
     Ok(())
 }
+fn opencode_config(v: &mut Value, exe: &str) -> Result<(), String> {
+    // OpenCode 2 stores local servers in mcp.servers. Keep any existing
+    // mcp.<name> or legacy maps untouched instead of converting them.
+    child(child(v, "mcp")?, "servers")?["timecounter"] =
+        json!({"type":"local","command":[exe,"mcp","opencode"],"enabled":true});
+    Ok(())
+}
 fn codex_config(source: &str, exe: &str) -> Result<String, String> {
     let mut doc = source
         .parse::<DocumentMut>()
@@ -198,15 +205,7 @@ fn plan(agent: &str) -> Result<Vec<(PathBuf, String)>, String> {
             let path = dir.join("opencode.json");
             let before = read(&path)?;
             let mut cfg = before.clone();
-            let mcp = child(&mut cfg, "mcp")?;
-            let v1 = mcp
-                .as_object()
-                .unwrap()
-                .values()
-                .any(|entry| entry.get("type").is_some());
-            let servers = if v1 { mcp } else { child(mcp, "servers")? };
-            servers["timecounter"] =
-                json!({"type":"local","command":[exe,"mcp","opencode"],"enabled":true});
+            opencode_config(&mut cfg, exe)?;
             json_file(path, before, cfg);
             let path = dir.join("skills/timecounter/SKILL.md");
             let skill=format!("---\nname: timecounter\ndescription: Check, start and stop the local TimeCounter project timer and read usage totals.\n---\n\nUse TimeCounter MCP tools when available. Otherwise run the CLI in PowerShell.\n\n```powershell\n& '{0}' status\n& '{0}' projects\n& '{0}' start 'Task name' -p 'Project name'\n& '{0}' stop\n& '{0}' usage\n```\n\nCheck status first. Only change the timer at the user's request. Use an existing project name.\n",exe.replace('\'',"''"));
@@ -232,6 +231,9 @@ pub fn setup(agent: &str) -> Result<String, String> {
     for (path, body) in plan(agent)? {
         save(&path, &body)?
     }
+    if agent == "opencode" {
+        return Ok("opencode configured at mcp.servers.timecounter. Restart OpenCode; on 2.2.5 check a running service, because `opencode mcp list --standalone` can report an empty list while it bootstraps.".into());
+    }
     Ok(format!(
         "{agent} configured. Restart the agent and review any hook prompts."
     ))
@@ -250,5 +252,19 @@ mod tests {
         let first = codex_config("# saved\nmodel = 'demo'\n", "app.exe").unwrap();
         assert!(first.contains("# saved"));
         assert_eq!(codex_config(&first, "app.exe").unwrap(), first);
+    }
+
+    #[test]
+    fn opencode_v2_server_keeps_existing_maps() {
+        let mut v = json!({"model":"demo","mcp":{"legacy":{"type":"local","command":["old.exe"]}}});
+        opencode_config(&mut v, r"C:\A B\TimeCounterCLI.exe").unwrap();
+        opencode_config(&mut v, r"C:\A B\TimeCounterCLI.exe").unwrap();
+        assert_eq!(v["model"], "demo");
+        assert_eq!(v["mcp"]["legacy"]["command"][0], "old.exe");
+        assert_eq!(
+            v["mcp"]["servers"]["timecounter"]["command"][0],
+            r"C:\A B\TimeCounterCLI.exe"
+        );
+        assert_eq!(v["mcp"]["servers"]["timecounter"]["enabled"], true);
     }
 }

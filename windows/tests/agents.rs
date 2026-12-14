@@ -39,6 +39,17 @@ fn agents_use_separate_config_and_cannot_stop_a_manual_timer() {
     for agent in ["claude", "codex", "opencode"] {
         cli(&home, &["setup", agent], "");
         cli(&home, &["setup", agent], "");
+        if agent == "opencode" {
+            let raw = std::fs::read_to_string(home.join(".config/opencode/opencode.json")).unwrap();
+            let config: Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(
+                config["mcp"]["servers"]["timecounter"]["command"][1],
+                "mcp"
+            );
+            assert!(home
+                .join(".config/opencode/skills/timecounter/SKILL.md")
+                .is_file());
+        }
         let notify = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
         let stop = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
             "params":{"name":"stop_timer","arguments":{}}});

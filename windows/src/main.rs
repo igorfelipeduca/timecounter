@@ -31,7 +31,7 @@ fn db() -> Result<Connection, String> {
       CREATE TABLE IF NOT EXISTS usage_scan(path TEXT PRIMARY KEY,offset INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT '{}');
       CREATE TABLE IF NOT EXISTS usage_seen(message_id TEXT PRIMARY KEY,seen_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-      INSERT OR IGNORE INTO settings(key,value) VALUES('theme','system'),('currency','USD'),('language','en'),('idle_minutes','10'),('zoom','1'),('contrast','0'),('reduce_transparency','0');")
+      INSERT OR IGNORE INTO settings(key,value) VALUES('theme','system'),('currency','USD'),('language','en'),('idle_minutes','10'),('zoom','1'),('contrast','0'),('reduce_transparency','0'),('opencode_timer','0');")
         .map_err(|e| e.to_string())?;
     let usage_folder:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('usage') WHERE name='folder')",[],|r|r.get(0)).unwrap_or(false);
     if !usage_folder{c.execute("ALTER TABLE usage ADD COLUMN folder TEXT NOT NULL DEFAULT ''",[]).map_err(|e|e.to_string())?;}
@@ -52,9 +52,9 @@ fn clamp_entry(start: String, end: Option<String>) -> Result<(String, Option<Str
 #[derive(Serialize, Clone)] struct Entry { id:i64,task_id:i64,task:String,project:String,color:String,folder:Option<String>,start:String,end:Option<String>,seconds:i64,rate:f64,amount:f64,source:String }
 #[derive(Serialize, Clone)] struct Usage { project:String,provider:String,model:String,input:i64,output:i64,cached:i64,total:i64 }
 #[derive(Serialize)] struct Snapshot { projects:Vec<Project>,tasks:Vec<Task>,entries:Vec<Entry>,usage:Vec<Usage>,running:Option<Entry>,start:String,end:String,settings:Settings }
-#[derive(Serialize,Clone)] struct Settings { theme:String,currency:String,language:String,idle_minutes:i64,zoom:f64,contrast:bool,reduce_transparency:bool }
+#[derive(Serialize,Clone)] struct Settings { theme:String,currency:String,language:String,idle_minutes:i64,zoom:f64,contrast:bool,reduce_transparency:bool,opencode_timer:bool }
 fn setting(c:&Connection,key:&str,default:&str)->String { c.query_row("SELECT value FROM settings WHERE key=?",[key],|r|r.get(0)).unwrap_or(default.into()) }
-fn read_settings(c:&Connection)->Settings { Settings { theme:setting(c,"theme","system"),currency:setting(c,"currency","USD"),language:setting(c,"language","en"),idle_minutes:setting(c,"idle_minutes","10").parse().unwrap_or(10).clamp(1,240),zoom:setting(c,"zoom","1").parse::<f64>().unwrap_or(1.0).clamp(0.8,1.5),contrast:setting(c,"contrast","0")=="1",reduce_transparency:setting(c,"reduce_transparency","0")=="1" } }
+fn read_settings(c:&Connection)->Settings { Settings { theme:setting(c,"theme","system"),currency:setting(c,"currency","USD"),language:setting(c,"language","en"),idle_minutes:setting(c,"idle_minutes","10").parse().unwrap_or(10).clamp(1,240),zoom:setting(c,"zoom","1").parse::<f64>().unwrap_or(1.0).clamp(0.8,1.5),contrast:setting(c,"contrast","0")=="1",reduce_transparency:setting(c,"reduce_transparency","0")=="1",opencode_timer:setting(c,"opencode_timer","0")=="1" } }
 fn range_default() -> (String,String) { let n=Local::now().naive_local().date(); let a=NaiveDate::from_ymd_opt(n.year(),n.month(),1).unwrap();let b=if n.month()==12{NaiveDate::from_ymd_opt(n.year()+1,1,1).unwrap()}else{NaiveDate::from_ymd_opt(n.year(),n.month()+1,1).unwrap()};(format!("{a} 00:00:00"),format!("{b} 00:00:00")) }
 fn range_or_default(start:Option<String>,end:Option<String>)->(String,String){let(d1,d2)=range_default();(start.unwrap_or(d1),end.unwrap_or(d2))}
 fn all_tasks(c:&Connection)->Result<Vec<Task>,String>{let mut q=c.prepare("SELECT t.id,t.project_id,t.folder_id,t.name,p.name,COALESCE(f.color,p.color),f.name,EXISTS(SELECT 1 FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),COALESCE((SELECT source FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),'manual'),0.0,CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN folders f ON f.id=t.folder_id ORDER BY p.name,f.name,t.name").map_err(|e|e.to_string())?;let rows=q.query_map([],|r|{let s=r.get::<_,f64>(9)?.round() as i64;let rate=r.get::<_,f64>(10)?;Ok(Task{id:r.get(0)?,project_id:r.get(1)?,folder_id:r.get(2)?,name:r.get(3)?,project:r.get(4)?,color:r.get(5)?,folder:r.get(6)?,running:r.get(7)?,source:r.get(8)?,seconds:s,rate,amount:s as f64/3600.0*rate})}).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
@@ -121,7 +121,7 @@ fn save_project(id:Option<i64>,name:String,color:String,rate:f64,path:String)->R
 #[tauri::command] fn add_entry(task_id:i64,start:String,end:String)->Result<i64,String>{let(s,e)=clamp_entry(start,Some(end))?;let c=db()?;c.execute("INSERT INTO entries(task_id,start,end,source) VALUES(?,?,?,'manual')",params![task_id,s,e]).map_err(|e|e.to_string())?;Ok(c.last_insert_rowid())}
 #[tauri::command] fn update_entry(id:i64,task_id:i64,start:String,end:Option<String>)->Result<(),String>{let(s,e)=clamp_entry(start,end)?;db()?.execute("UPDATE entries SET task_id=?,start=?,end=? WHERE id=?",params![task_id,s,e,id]).map(|_|()).map_err(|e|e.to_string())}
 #[tauri::command] fn delete_entry(id:i64)->Result<(),String>{db()?.execute("DELETE FROM entries WHERE id=?",[id]).map(|_|()).map_err(|e|e.to_string())}
-#[tauri::command] fn save_setting(key:String,value:String)->Result<(),String>{let allowed=["theme","currency","language","idle_minutes","zoom","contrast","reduce_transparency"];let qa_allowed=cfg!(debug_assertions)&&key=="qa_dense_scroll_proof";if !allowed.contains(&key.as_str())&&!qa_allowed{return Err("Unknown setting".into())}db()?.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,value]).map(|_|()).map_err(|e|e.to_string())}
+#[tauri::command] fn save_setting(key:String,value:String)->Result<(),String>{let allowed=["theme","currency","language","idle_minutes","zoom","contrast","reduce_transparency","opencode_timer"];let qa_allowed=cfg!(debug_assertions)&&key=="qa_dense_scroll_proof";if !allowed.contains(&key.as_str())&&!qa_allowed{return Err("Unknown setting".into())}db()?.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,value]).map(|_|()).map_err(|e|e.to_string())}
 #[tauri::command] fn export_csv(start:String,end:String)->Result<String,String>{let c=db()?;let entries=all_entries(&c,&start,&end)?;let currency=setting(&c,"currency","USD");let sep=if ["BRL","EUR","ARS","DE","FR"].contains(&currency.as_str()){";"}else{","};let mut out=vec![format!("Date{sep}Start time{sep}End time{sep}Project{sep}Folder{sep}Task{sep}Hours{sep}Amount ({currency})")];for e in entries{let vals=[e.start[..10].to_string(),e.start[11..].to_string(),e.end.as_deref().unwrap_or("").get(11..).unwrap_or("").to_string(),e.project,e.folder.unwrap_or_default(),e.task,format!("{:.2}",e.seconds as f64/3600.0),format!("{:.2}",e.amount)];out.push(vals.iter().map(|v|csv_field(v,sep)).collect::<Vec<_>>().join(sep));}Ok(out.join("\r\n")+"\r\n")}
 fn csv_field(v:&str,sep:&str)->String{let v=if v.chars().next().map(|x|"=+-@\t\r".contains(x)).unwrap_or(false){format!("'{v}")}else{v.to_owned()};if v.contains(sep)||v.contains('"')||v.contains('\n')||v.contains('\r'){format!("\"{}\"",v.replace('"',"\"\""))}else{v}}
 #[tauri::command] async fn report(start:String,end:String)->Result<Snapshot,String>{snapshot(Some(start),Some(end)).await}
@@ -136,6 +136,84 @@ fn insert_task(tx:&Transaction<'_>,pid:i64,fid:Option<i64>,name:&str)->Result<i6
 fn normalize_path(p:&str)->String{p.trim_end_matches(['\\','/']).replace('/',"\\").to_lowercase()}
 fn project_for_path(c:&Connection,path:&str)->Result<Option<(i64,String)>,String>{let cwd=normalize_path(path);let mut q=c.prepare("SELECT id,name,path FROM projects WHERE path<>''").map_err(|e|e.to_string())?;let rows=q.query_map([],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;Ok(rows.into_iter().filter(|(_,_,p)|{let root=normalize_path(p);cwd==root||cwd.starts_with(&(root+"\\"))}).max_by_key(|(_,_,p)|normalize_path(p).len()).map(|(i,n,_)|(i,n)))}
 #[tauri::command] fn heartbeat(cwd:&str)->Result<(),String>{let c=db()?;let(pid,_)=project_for_path(&c,cwd)?.ok_or_else(||format!("No TimeCounter project is linked to {cwd}"))?;let current=c.query_row("SELECT e.id,t.project_id,e.source FROM entries e JOIN tasks t ON t.id=e.task_id WHERE e.end IS NULL",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?))).optional().map_err(|e|e.to_string())?;let stamp=now();if let Some((entry,project,source))=current{if source=="manual"&&project!=pid{return Ok(())}if project==pid&&source=="claude"{c.execute("UPDATE entries SET last_activity=? WHERE id=?",params![stamp,entry]).map_err(|e|e.to_string())?;return Ok(())}c.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL",[&stamp]).map_err(|e|e.to_string())?;}let tid=c.query_row("SELECT t.id FROM tasks t WHERE t.project_id=? ORDER BY (SELECT MAX(start) FROM entries e WHERE e.task_id=t.id) DESC LIMIT 1",[pid],|r|r.get::<_,i64>(0)).optional().map_err(|e|e.to_string())?.unwrap_or_else(||{c.execute("INSERT INTO tasks(project_id,name) VALUES(?,'General')",[pid]).ok();c.last_insert_rowid()});c.execute("INSERT INTO entries(task_id,start,source,last_activity) VALUES(?,?,'claude',?)",params![tid,stamp,stamp]).map_err(|e|e.to_string())?;Ok(())}
+fn stamp_ms(ms:i64)->String{Local.timestamp_millis_opt(ms).single().unwrap_or_else(Local::now).format("%Y-%m-%d %H:%M:%S").to_string()}
+fn ms_of(s:&str)->Option<i64>{dt(s).and_then(|n|Local.from_local_datetime(&n).single()).map(|d|d.timestamp_millis())}
+fn close_own_entry(c:&Connection,id:i64,start:&str,last:&str,now_ms:i64,idle_ms:i64)->Result<bool,String>{
+ let Some(last_ms)=ms_of(last) else{return Ok(false)};
+ if now_ms.saturating_sub(last_ms)<=idle_ms{return Ok(false)}
+ if last<=start{c.execute("DELETE FROM entries WHERE id=? AND end IS NULL",[id]).map_err(|e|e.to_string())?;}
+ else{c.execute("UPDATE entries SET end=? WHERE id=? AND end IS NULL",params![last,id]).map_err(|e|e.to_string())?;}
+ Ok(true)
+}
+fn end_own_entry(c:&Connection,id:i64,start:&str,last:&str)->Result<(),String>{
+ if last<=start{c.execute("DELETE FROM entries WHERE id=? AND end IS NULL",[id]).map_err(|e|e.to_string())?;}
+ else{c.execute("UPDATE entries SET end=? WHERE id=? AND end IS NULL",params![last,id]).map_err(|e|e.to_string())?;}
+ Ok(())
+}
+#[derive(Clone,Copy,PartialEq,Debug)] struct OpenCodeState{cursor:i64,entry:Option<i64>}
+fn opencode_state(c:&Connection)->OpenCodeState{
+ let stored=c.query_row("SELECT value FROM settings WHERE key='opencode_activity_cursor'",[],|r|r.get::<_,String>(0)).optional().ok().flatten().and_then(|v|v.parse::<i64>().ok());
+ let cursor=stored.unwrap_or_else(||{
+  c.query_row("SELECT MAX(end) FROM entries WHERE source='opencode' AND end IS NOT NULL",[],|r|r.get::<_,Option<String>>(0)).optional().ok().flatten().flatten().and_then(|s|ms_of(&s)).map(|ms|ms.saturating_add(1000)).unwrap_or(0)
+ });
+ OpenCodeState{cursor,entry:setting(c,"opencode_activity_entry","").parse::<i64>().ok()}
+}
+fn save_opencode_state(c:&Connection,s:OpenCodeState)->Result<(),String>{
+ c.execute("INSERT INTO settings(key,value) VALUES('opencode_activity_cursor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[s.cursor.to_string()]).map_err(|e|e.to_string())?;
+ if let Some(id)=s.entry{c.execute("INSERT INTO settings(key,value) VALUES('opencode_activity_entry',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[id.to_string()]).map_err(|e|e.to_string())?;}
+ else{c.execute("DELETE FROM settings WHERE key='opencode_activity_entry'",[]).map_err(|e|e.to_string())?;}
+ Ok(())
+}
+fn reconcile_opencode_stop(c:&Connection,s:&mut OpenCodeState)->Result<(),String>{
+ let Some(id)=s.entry else{return Ok(())};
+ match c.query_row("SELECT end FROM entries WHERE id=?",[id],|r|r.get::<_,Option<String>>(0)).optional().map_err(|e|e.to_string())?{
+  Some(Some(end))=>{if let Some(ms)=ms_of(&end){s.cursor=s.cursor.max(ms.saturating_add(1000))}s.entry=None;}
+  Some(None)=>{}
+  None=>{s.entry=None;}
+ }
+ Ok(())
+}
+fn opencode_apply(c:&Connection,activity:Option<(i64,i64,String)>,now_ms:i64,idle_ms:i64,mut s:OpenCodeState)->Result<OpenCodeState,String>{
+ let running=c.query_row("SELECT e.id,e.source,t.project_id,e.start,coalesce(e.last_activity,e.start) FROM entries e JOIN tasks t ON t.id=e.task_id WHERE e.end IS NULL",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))).optional().map_err(|e|e.to_string())?;
+ let Some((pid,at,_))=activity else{
+  if let Some((id,source,_,start,last))=running{if source=="opencode"&&close_own_entry(c,id,&start,&last,now_ms,idle_ms)?{s.cursor=s.cursor.max(ms_of(&last).unwrap_or(0));s.entry=None}}
+  return Ok(s)
+ };
+ let fresh=now_ms.saturating_sub(at)<=120_000;
+ let newer=at>s.cursor;
+ if let Some((id,source,owner,start,last))=running{
+  if source!="opencode"{if newer{s.cursor=at};return Ok(s)}
+  if owner==pid{
+   let mut last_seen=last;
+   if newer{if at>ms_of(&last_seen).unwrap_or(0){c.execute("UPDATE entries SET last_activity=? WHERE id=? AND end IS NULL",params![stamp_ms(at),id]).map_err(|e|e.to_string())?;last_seen=stamp_ms(at);}s.cursor=at;s.entry=Some(id);}
+   if close_own_entry(c,id,&start,&last_seen,now_ms,idle_ms)?{s.cursor=s.cursor.max(ms_of(&last_seen).unwrap_or(0));s.entry=None;}
+   return Ok(s)
+  }
+  if !fresh||!newer{if close_own_entry(c,id,&start,&last,now_ms,idle_ms)?{s.cursor=s.cursor.max(ms_of(&last).unwrap_or(0));s.entry=None}return Ok(s)}
+  end_own_entry(c,id,&start,&last)?;s.entry=None
+ }else if !fresh||!newer{return Ok(s)}
+ let tid=c.query_row("SELECT t.id FROM tasks t WHERE t.project_id=? ORDER BY (SELECT MAX(start) FROM entries e WHERE e.task_id=t.id) DESC LIMIT 1",[pid],|r|r.get::<_,i64>(0)).optional().map_err(|e|e.to_string())?.unwrap_or_else(||{c.execute("INSERT INTO tasks(project_id,name) VALUES(?,'General')",[pid]).ok();c.last_insert_rowid()});
+ let stamp=stamp_ms(at);
+ c.execute("INSERT INTO entries(task_id,start,source,last_activity) VALUES(?,?,'opencode',?)",params![tid,stamp,stamp]).map_err(|e|e.to_string())?;
+ s.cursor=at;s.entry=Some(c.last_insert_rowid());
+ Ok(s)
+}
+fn opencode_auto_tick(c:&Connection)->Result<(),String>{
+ if setting(c,"opencode_timer","0")!="1"{return Ok(())}
+ let before=opencode_state(c);
+ let mut state=before;
+ reconcile_opencode_stop(c,&mut state)?;
+ let paths=project_paths(c)?;
+ if !paths.is_empty(){
+  let now=Local::now().timestamp_millis();
+  let activity=opencode::activity(&paths,now-86_400_000).map_err(|e|e.to_string())?;
+  let idle=setting(c,"idle_minutes","10").parse::<i64>().unwrap_or(10).clamp(1,240)*60_000;
+  state=opencode_apply(c,activity,now,idle,state)?;
+ }
+ if state!=before{save_opencode_state(c,state)?}
+ Ok(())
+}
+fn opencode_worker(){std::thread::spawn(||loop{std::thread::sleep(StdDuration::from_secs(15));if let Ok(c)=db(){let _=opencode_auto_tick(&c);}});}
 fn idle_worker(){std::thread::spawn(||loop{std::thread::sleep(StdDuration::from_secs(15));let Ok(c)=db()else{continue};let limit=setting(&c,"idle_minutes","10").parse::<i64>().unwrap_or(10).clamp(1,240);let r=c.query_row("SELECT id,start,last_activity FROM entries WHERE end IS NULL AND source IN ('claude','codex','opencode')",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?))).optional().ok().flatten();if let Some((id,start,last))=r{if let Some(last)=last{if let Some(when)=dt(&last){if Local::now().naive_local()-when>Duration::minutes(limit){if last<=start{let _=c.execute("DELETE FROM entries WHERE id=? AND end IS NULL AND last_activity=?",params![id,last]);}else{let _=c.execute("UPDATE entries SET end=? WHERE id=? AND end IS NULL AND last_activity=?",params![last,id,last]);}}}}}});}
 
 fn file_signature(path:&Path,size:u64)->String{let Ok(mut f)=File::open(path)else{return String::new()};let mut buf=[0u8;256];let want=size.min(buf.len() as u64) as usize;let Ok(n)=f.read(&mut buf[..want])else{return String::new()};let mut h=DefaultHasher::new();buf[..n].hash(&mut h);format!("{:016x}",h.finish())}
@@ -289,7 +367,7 @@ fn main(){
   let tray=TrayIconBuilder::new().icon(tray_image()).menu(&menu).tooltip("TimeCounter").on_menu_event(|app,e|match e.id().as_ref(){"open"=>show_panel(app),"quit"=>{EXIT_FROM_TRAY.store(true,Ordering::SeqCst);app.exit(0)},_=>{}}).on_tray_icon_event(|tray,e|if let TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}=e{show_popover(tray.app_handle())}).build(app)?;
   app.manage(tray);show_panel(app.handle());
   #[cfg(all(windows,debug_assertions))]if let Some(dir)=std::env::var_os("TIMECOUTER_CAPTURE_DIR").map(PathBuf::from){let page=std::env::var("TIMECOUTER_CAPTURE_PAGE").unwrap_or_default();if let Some(w)=app.get_webview_window("main"){if std::env::var_os("TIMECOUTER_CAPTURE_KEYS").is_some(){qa_keyboard_events(w.clone());}let path=dir.join(if page=="popover"{"popover.png"}else if page=="Timeline"{"timeline.png"}else if page=="Reports"{"reports.png"}else if page=="folder-editor"{"folder-editor.png"}else{"tracking.png"});let edit=page=="folder-editor";std::thread::spawn(move||{let delay=if std::env::var_os("TIMECOUTER_CAPTURE_SCROLL_QA").is_some(){20}else{5};std::thread::sleep(StdDuration::from_secs(delay));capture_preview(w,path,edit);});}}
-  idle_worker();start_usage_worker(app.handle().clone());
+  idle_worker();opencode_worker();start_usage_worker(app.handle().clone());
   #[cfg(windows)]{let handle=app.handle().clone();std::thread::spawn(move||loop{let result=unsafe{WaitForSingleObject(event_raw as *mut core::ffi::c_void,500)};if result==0{let h=handle.clone();let _=handle.run_on_main_thread(move||show_panel(&h));}});}
   if let Some(ms)=std::env::var("TIMECOUTER_AUTOTEST_EXIT_MS").ok().and_then(|s|s.parse::<u64>().ok()){let handle=app.handle().clone();std::thread::spawn(move||{std::thread::sleep(StdDuration::from_millis(ms));EXIT_FROM_TRAY.store(true,Ordering::SeqCst);handle.exit(0);});}Ok(())
  });
@@ -300,4 +378,78 @@ fn main(){
  let application=builder.build(tauri::generate_context!()).expect("TimeCounter failed");
  application.run(|_,event|if let RunEvent::ExitRequested{api,..}=event{if !EXIT_FROM_TRAY.load(Ordering::SeqCst){api.prevent_exit();}});
  #[cfg(windows)]unsafe{CloseHandle(open_event);CloseHandle(mutex);}
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ fn fixture()->Connection{
+  let c=Connection::open_in_memory().unwrap();
+  c.execute_batch("CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT,color TEXT,rate REAL,path TEXT);
+   CREATE TABLE tasks(id INTEGER PRIMARY KEY,project_id INTEGER,folder_id INTEGER,name TEXT);
+   CREATE TABLE entries(id INTEGER PRIMARY KEY,task_id INTEGER,start TEXT,end TEXT,source TEXT,last_activity TEXT);
+   CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+   INSERT INTO projects VALUES(10,'Studio','blue',0,'C:/Studio');
+   INSERT INTO tasks VALUES(20,10,NULL,'General');").unwrap();
+  c
+ }
+ #[test]
+ fn opencode_stop_requires_new_message_after_restart(){
+  let c=fixture();
+  let t=Local::now().timestamp_millis();
+  let msg=Some((10,t-1000,"C:/Studio".to_string()));
+  let state=opencode_apply(&c,msg.clone(),t,60_000,OpenCodeState{cursor:0,entry:None}).unwrap();
+  c.execute("UPDATE entries SET end=? WHERE id=?",params![stamp_ms(t+2000),state.entry.unwrap()]).unwrap();
+  save_opencode_state(&c,state).unwrap();
+  let mut restarted=opencode_state(&c);
+  reconcile_opencode_stop(&c,&mut restarted).unwrap();
+  restarted=opencode_apply(&c,msg,t+30_000,60_000,restarted).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+  let new_msg=Some((10,t+4000,"C:/Studio".to_string()));
+  opencode_apply(&c,new_msg,t+40_000,60_000,restarted).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),1);
+ }
+ #[test]
+ fn opencode_auto_starts_and_idles_without_touching_manual(){
+  let c=fixture();
+  let now=Local::now().timestamp_millis();
+  let activity=Some((10,now-1000,"C:/Studio".to_string()));
+  let mut state=OpenCodeState{cursor:0,entry:None};
+  state=opencode_apply(&c,activity.clone(),now,60_000,state).unwrap();
+  let(source,last):(String,String)=c.query_row("SELECT source,last_activity FROM entries WHERE end IS NULL",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+  assert_eq!(source,"opencode");
+  assert_eq!(state.cursor,now-1000);
+  assert_eq!(last,stamp_ms(now-1000));
+  save_opencode_state(&c,state).unwrap();
+  let mut restored=opencode_state(&c);
+  assert_eq!(restored,state);
+  let stop=now+2000;
+  c.execute("UPDATE entries SET end=? WHERE id=?",params![stamp_ms(stop),state.entry.unwrap()]).unwrap();
+  reconcile_opencode_stop(&c,&mut restored).unwrap();
+  assert_eq!(restored.entry,None);
+  assert!(restored.cursor>=stop);
+  restored=opencode_apply(&c,activity,now+30_000,60_000,restored).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+  let newer=Some((10,now+4000,"C:/Studio".to_string()));
+  restored=opencode_apply(&c,newer,now+40_000,60_000,restored).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),1);
+  c.execute("UPDATE entries SET end=? WHERE source='opencode' AND end IS NULL",[stamp_ms(now+41_000)]).unwrap();
+  reconcile_opencode_stop(&c,&mut restored).unwrap();
+  c.execute("INSERT INTO entries(task_id,start,end,source,last_activity) VALUES(20,'2026-01-01 10:00:00',NULL,'manual','2026-01-01 10:00:00')",[]).unwrap();
+  let consumed=Some((10,now+50_000,"C:/Studio".to_string()));
+  restored=opencode_apply(&c,consumed.clone(),now+60_000,60_000,restored).unwrap();
+  assert_eq!(restored.cursor,now+50_000,"other timers still consume activity");
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+  c.execute("UPDATE entries SET end=? WHERE source='manual' AND end IS NULL",[stamp_ms(now+61_000)]).unwrap();
+  restored=opencode_apply(&c,consumed,now+70_000,60_000,restored).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+  let after_stop=Some((10,now+51_000,"C:/Studio".to_string()));
+  let mut after=opencode_apply(&c,after_stop,now+80_000,60_000,restored).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),1);
+  let idle_activity=Some((10,now+90_000,"C:/Studio".to_string()));
+  after=opencode_apply(&c,idle_activity.clone(),now+91_000,60_000,after).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),1);
+  after=opencode_apply(&c,idle_activity,now+152_000,60_000,after).unwrap();
+  assert_eq!(c.query_row("SELECT count(*) FROM entries WHERE source='opencode' AND end IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+  assert_eq!(after.entry,None);
+ }
 }

@@ -33,7 +33,7 @@ For timer controls, open **Settings › AI Agents** and choose **Connect** besid
 |---|---|---|
 | Claude Code | `.\TimeCounterCLI.exe setup claude` | Prompt and tool hooks, Stop hook and MCP |
 | Codex | `.\TimeCounterCLI.exe setup codex` | Prompt and tool hooks, Stop hook and MCP |
-| OpenCode | `.\TimeCounterCLI.exe setup opencode` | On request through the TimeCounter skill or MCP |
+| OpenCode | `.\TimeCounterCLI.exe setup opencode` | MCP and skill; optional automatic timer for linked folders |
 
 Run `.\TimeCounterCLI.exe agents` to list configured agents. This checks the files on disk. To test the live connection, ask the agent to show the running timer. Reconfigure after moving the executables.
 
@@ -43,7 +43,9 @@ Paths below are relative to your user profile. Setup keeps a `.timecounter-backu
 
 - **Claude Code** uses `.claude/settings.json` for hooks and `.claude.json` for MCP. The original `setup` command still selects Claude Code.
 - **Codex** uses `.codex/hooks.json` and `.codex/config.toml`. Check the server with `codex mcp get timecounter`. Custom `CODEX_HOME` locations are supported.
-- **OpenCode** uses `.config/opencode/opencode.json` and `.config/opencode/skills/timecounter/SKILL.md`. Setup targets the OpenCode 2 MCP format by default and preserves existing legacy server maps. Usage comes from `.local/share/opencode/opencode.db`. Check the server with `opencode mcp list`. If it is missing, use the TimeCounter skill with shell access. OpenCode does not start a timer automatically.
+- **OpenCode** uses `.config/opencode/opencode.json` and `.config/opencode/skills/timecounter/SKILL.md`. Setup writes the OpenCode 2 MCP format at `mcp.servers.timecounter` and leaves existing `mcp.<name>` and legacy server maps untouched; a personal `opencode.jsonc` keeps loading alongside it. Usage comes from `.local/share/opencode/opencode.db`. Setup never starts a timer. On OpenCode 2.2.5, `opencode mcp list --standalone` and `opencode plugin list --standalone --builtin` can print "No MCP servers configured" or "No plugins found" because the private server answers before bootstrap finishes. To check the live connection, start `opencode service start` and run `opencode mcp list`, or look for `mcp connected … tools=5` in the OpenCode log. The TimeCounter skill and MCP tools remain available.
+
+**Optional OpenCode auto timer.** In **Settings › Preferences**, enable **OpenCode auto timer**. While OpenCode messages appear in a linked project folder, TimeCounter keeps an `opencode` timer on that project and refreshes its last activity from the read-only OpenCode database. The timer pauses after **Idle** minutes. A manual timer or a Claude Code/Codex timer always keeps priority and is never interrupted; disabling the option stops only future automatic updates. OpenCode hooks and approvals are not changed.
 
 ### MCP tools
 

@@ -20,6 +20,57 @@ pub fn scan(c: &mut Connection, projects: &[(String, i64)]) -> rusqlite::Result<
     scan_file(c, &file, projects)
 }
 
+/// Latest OpenCode message activity in a linked folder, as (project, epoch ms, cwd).
+/// Read-only and bounded by `since_ms`; no prompt or response text is read.
+pub fn activity(
+    projects: &[(String, i64)],
+    since_ms: i64,
+) -> rusqlite::Result<Option<(i64, i64, String)>> {
+    let Some(file) = path().filter(|p| p.is_file()) else {
+        return Ok(None);
+    };
+    activity_file(&file, projects, since_ms)
+}
+
+fn activity_file(
+    file: &Path,
+    projects: &[(String, i64)],
+    since_ms: i64,
+) -> rusqlite::Result<Option<(i64, i64, String)>> {
+    let source = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    source.busy_timeout(std::time::Duration::from_millis(150))?;
+    let v2: bool = source.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='session_message')
+          AND EXISTS(SELECT 1 FROM sqlite_master WHERE name='session_v2')",
+        [],
+        |r| r.get(0),
+    )?;
+    let query = if v2 {
+        "SELECT s.directory,max(m.time_updated) FROM session_message m
+         JOIN session_v2 s ON s.id=m.session_id
+         WHERE m.time_updated>=? GROUP BY s.directory"
+    } else {
+        "SELECT s.directory,max(m.time_updated) FROM message m
+         JOIN session s ON s.id=m.session_id
+         WHERE m.time_updated>=? GROUP BY s.directory"
+    };
+    let mut stmt = source.prepare(query)?;
+    let rows = stmt.query_map([since_ms], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })?;
+    let mut latest: Option<(i64, i64, String)> = None;
+    for row in rows {
+        let (cwd, at) = row?;
+        let Some(project) = match_project(projects, &cwd) else {
+            continue;
+        };
+        if latest.as_ref().is_none_or(|(_, seen, _)| at > *seen) {
+            latest = Some((project, at, cwd));
+        }
+    }
+    Ok(latest)
+}
+
 fn scan_file(
     c: &mut Connection,
     file: &Path,
@@ -150,6 +201,31 @@ mod tests {
             )?,
             28
         );
+        drop(src);
+        std::fs::remove_file(tmp).unwrap();
+        Ok(())
+    }
+
+    #[test]
+    fn activity_returns_latest_linked_message() -> rusqlite::Result<()> {
+        let tmp =
+            env::temp_dir().join(format!("timecounter-activity-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&tmp);
+        let src = Connection::open(&tmp)?;
+        src.execute_batch(
+            r#"CREATE TABLE session_v2(id,directory);
+        CREATE TABLE session_message(id,session_id,type,time_created,time_updated,data);
+        INSERT INTO session_v2 VALUES(1,'C:/Studio/api'),(2,'C:/Other');
+        INSERT INTO session_message VALUES('m1',1,'user',1000,2000,'{}');
+        INSERT INTO session_message VALUES('m2',1,'assistant',3000,4000,'{}');
+        INSERT INTO session_message VALUES('m3',2,'user',5000,6000,'{}')"#,
+        )?;
+        let roots = vec![(r"c:\studio".to_string(), 2)];
+        assert_eq!(
+            activity_file(&tmp, &roots, 0)?,
+            Some((2, 4000, "C:/Studio/api".into()))
+        );
+        assert_eq!(activity_file(&tmp, &roots, 4500)?, None);
         drop(src);
         std::fs::remove_file(tmp).unwrap();
         Ok(())

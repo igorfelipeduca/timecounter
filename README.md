@@ -39,9 +39,13 @@
 - **Any currency.** Choose a currency for your rates and reports. Switching currencies changes the labels without converting amounts.
 
 <p align="center">
-  <img src="docs/screenshots/menu-bar.png" width="300" alt="Menu bar popover in light mode">
+  <img src="docs/screenshots/menu-bar.png" width="300" alt="macOS menu bar popover in light mode">
   &nbsp;
-  <img src="docs/screenshots/menu-bar-dark.png" width="300" alt="Menu bar popover in dark mode">
+  <img src="docs/screenshots/menu-bar-dark.png" width="300" alt="macOS menu bar popover in dark mode">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/tray-windows.png" width="300" alt="Windows system tray compact panel in light mode">
 </p>
 
 <p align="center">
@@ -49,11 +53,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/reports-windows.png" alt="Weekly report with a chart, the AI usage card and the task breakdown">
+  <img src="docs/screenshots/reports-windows.png" alt="Windows weekly report with a chart, the AI usage card and the task breakdown">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/folder-editor.png" width="340" alt="Folder editor with name, project, colour, billing and hourly rate">
+  <img src="docs/screenshots/folder-editor.png" width="340" alt="macOS folder editor with name, project, colour, billing and hourly rate">
 </p>
 
 ## Install

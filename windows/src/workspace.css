@@ -110,3 +110,12 @@ html[data-theme=dark] .agent-row .primary{color:#102539}
 .timeline-track .timeline-block{display:flex;align-items:flex-start;flex-direction:column;padding:4px 6px}
 .timeline-track .timeline-block :is(b,small){max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .timeline-track .timeline-block small{display:block;text-transform:uppercase;font-size:9px}
+.menu-pop[popover]{position:fixed;inset:auto;margin:0;width:max-content;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;color:inherit;box-sizing:border-box}
+.popover-drag{flex:none;height:16px;margin:-6px 0 3px;display:grid;place-items:center;cursor:grab}
+.popover-drag span{width:46px;height:4px;border-radius:3px;background:#3d4b4f45;pointer-events:none}
+.popover-footer .icon{width:32px;padding:0;border-radius:50%}
+.popover-footer button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.popover-footer button.pin svg{fill:currentColor;stroke:none}
+.popover-footer button.active{background:#1685e9!important;border-color:#1685e9!important;color:#fff!important}
+html[data-theme=dark] .popover-drag span{background:#ffffff40}
+.timeline-block b{line-height:1.1}

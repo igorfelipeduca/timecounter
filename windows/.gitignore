@@ -1,0 +1,8 @@
+/target/
+/dist/
+/evidence/
+/gen/
+/node_modules/
+/portable/
+/release/
+*.log

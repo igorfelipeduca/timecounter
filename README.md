@@ -5,8 +5,8 @@
 <h1 align="center">TimeCounter</h1>
 
 <p align="center">
-  A native macOS time tracker for freelancers that lives in the menu bar<br>
-  and starts counting by itself when you work with Claude Code.
+  A native time tracker for freelancers that lives in the menu bar on macOS<br>
+  and in the notification area on Windows, starting by itself when you work with Claude Code.
 </p>
 
 <p align="center">
@@ -62,6 +62,26 @@
 3. Open TimeCounter. The clock shows up in the menu bar.
 
 The app is signed and notarized by Apple, so it opens without warnings.
+
+## Windows
+
+The Windows app lives in [`windows/`](windows/) and is built from source. It uses Rust, Tauri 2, Svelte and SQLite, and keeps the timer in the notification area.
+
+You need Windows 10 or 11 (x64) with the WebView2 Runtime, Rust with the MSVC toolchain, Node.js, and the Visual Studio C++ build tools.
+
+```powershell
+cd windows
+npm install
+npm run build
+cargo build --release --bins
+.\scripts\package-portable.ps1
+```
+
+The script writes `release\TimeCounter-portable.zip`. Extract it and run `TimeCounter.exe`; `TimeCounterCLI.exe` sits next to it. Nothing else needs to be installed.
+
+Click the notification-area icon to open the panel. Closing the panel keeps the timer running, and **Quit** in the tray menu exits the app. **Ctrl+=** and **Ctrl+-** zoom the interface between 80% and 150%, **Ctrl+0** resets it, and **Space** starts the selected task or pauses the running one. Theme, language, currency, idle time and contrast are in **Settings**.
+
+Data lives in `%APPDATA%\TimeCounter\timecounter.sqlite3`. The command line has `status`, `project add <name>`, `start <task> -p <project>`, `stop`, `projects`, `usage`, `import-timemator <path>`, `setup`, `hook` and `mcp`; `setup` adds the Claude Code hooks and MCP server and keeps a `.timecounter-backup` copy of the files it changes.
 
 ## Connect it to your AI agents
 

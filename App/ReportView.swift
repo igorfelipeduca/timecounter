@@ -37,7 +37,7 @@ struct ReportView: View {
         let now = store.now
         let interval = scale.interval(anchor: anchor, custom: customStart...max(customStart, customEnd))
         let periodEntries = entries.filter { interval.start <= $0.start && $0.start < interval.end }
-        let report = Report(entries: periodEntries.filter(matchesFilter), interval: interval, now: now)
+        let report = Report(entries: periodEntries.filter(matchesFilter), interval: interval, now: now, alongside: periodEntries)
         let ai = AISummary(usage: usage, interval: interval, project: filterProject)
         let firstDay = interval.start.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(appLocale))
         let lastDay = interval.end.addingTimeInterval(-1).formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(appLocale))
@@ -539,6 +539,12 @@ struct ReportInspector: View {
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
                 PeriodTotal(amount: filtered.projects.contains { $0.amount != nil } ? filtered.amount : nil, seconds: filtered.seconds)
+                if filtered.seconds - filtered.clockSeconds >= 60 {
+                    Text("Clock time \(filtered.clockSeconds.hm)")
+                        .font(.zoomed(.subheadline).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .help("Timers ran side by side, so the hours add up to more than the time on the clock")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(Theme.Space.l)
@@ -634,7 +640,15 @@ struct ReportTable: View {
                         ProjectDot(colorName: project.colorName)
                         Text(project.name).fontWeight(.semibold).lineLimit(2)
                     }
-                    Text(project.seconds.short).monospacedDigit().fontWeight(.semibold)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(project.seconds.short).monospacedDigit().fontWeight(.semibold)
+                        if project.parallelSeconds >= 60 {
+                            Text("\(project.parallelSeconds.short) in parallel")
+                                .font(.zoomed(.caption, scale: scale))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Text(project.amount?.money ?? "—").monospacedDigit().fontWeight(.semibold)
                 }
                 ForEach(project.tasks) { task in
@@ -650,6 +664,13 @@ struct ReportTable: View {
                 Text("Total").fontWeight(.bold)
                 Text(report.seconds.short).monospacedDigit().fontWeight(.bold)
                 Text(report.amount.money).monospacedDigit().fontWeight(.bold)
+            }
+            if report.seconds - report.clockSeconds >= 60 {
+                GridRow {
+                    Text("Clock time").foregroundStyle(.secondary)
+                    Text(report.clockSeconds.short).monospacedDigit().foregroundStyle(.secondary)
+                    Text("")
+                }
             }
         }
         .font(.zoomed(.body, scale: scale))

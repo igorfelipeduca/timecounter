@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 enum ReportScale: String, CaseIterable, Identifiable {
     case day, week, month, year, custom
@@ -57,6 +58,8 @@ struct Report {
         let name: String
         let colorName: String
         let seconds: TimeInterval
+        /// The part of `seconds` that ran alongside other timers.
+        let parallelSeconds: TimeInterval
         /// nil when the project has no hourly rate.
         let amount: Decimal?
         let tasks: [TaskLine]
@@ -67,17 +70,28 @@ struct Report {
     let entries: [TimeEntry]
     /// The running entry, when it falls inside the period; its time counts up to `now`.
     let running: TimeEntry?
+    /// Time when at least one of the entries ran: less than `seconds` when timers ran side by side.
+    let clockSeconds: TimeInterval
+    /// Seconds each entry ran alongside another timer.
+    let parallel: [PersistentIdentifier: TimeInterval]
 
     var seconds: TimeInterval { projects.reduce(0) { $0 + $1.seconds } }
     var amount: Decimal { projects.reduce(0) { $0 + ($1.amount ?? 0) } }
 
-    init(entries all: [TimeEntry], interval: DateInterval, now: Date) {
+    /// `alongside` are the entries parallel time is measured against, so a report filtered to one project still
+    /// sees the timers of the others; it defaults to `all`.
+    init(entries all: [TimeEntry], interval: DateInterval, now: Date, alongside: [TimeEntry]? = nil) {
         self.interval = interval
         // shortcut: an entry that crosses the period's end counts whole in the period where it started.
         let entries = all.filter { interval.start <= $0.start && $0.start < interval.end && $0.task?.project != nil }
             .sorted { $0.start < $1.start }
         self.entries = entries
         running = entries.first { $0.end == nil }
+        let span = { (entry: TimeEntry) in DateInterval(start: entry.start, end: max(entry.start, entry.end ?? now)) }
+        let context = alongside ?? all
+        let parallel = Dictionary(uniqueKeysWithValues: zip(context.map(\.persistentModelID), Self.overlap(context.map(span)).each))
+        self.parallel = parallel
+        clockSeconds = Self.overlap(entries.map(span)).clock
 
         let byProject = Dictionary(grouping: entries) { $0.task!.project!.persistentModelID }
         projects = byProject.values.map { projectEntries in
@@ -96,11 +110,29 @@ struct Report {
                 name: project.name,
                 colorName: project.colorName,
                 seconds: seconds,
+                parallelSeconds: projectEntries.reduce(0) { $0 + (parallel[$1.persistentModelID] ?? 0) },
                 amount: projectEntries.amount(at: now),
                 tasks: tasks.sorted { $0.seconds > $1.seconds }
             )
         }
         .sorted { $0.seconds > $1.seconds }
+    }
+
+    /// For each span, the time it shared with at least one other; and the time covered by any of them.
+    static func overlap(_ spans: [DateInterval]) -> (each: [TimeInterval], clock: TimeInterval) {
+        let events = spans.indices.flatMap { [(spans[$0].start, $0, true), (spans[$0].end, $0, false)] }.sorted { $0.0 < $1.0 }
+        var each = [TimeInterval](repeating: 0, count: spans.count), clock: TimeInterval = 0
+        var active = Set<Int>(), last: Date?
+        for (time, index, opens) in events {
+            if let last, !active.isEmpty {
+                let length = time.timeIntervalSince(last)
+                clock += length
+                if active.count > 1 { active.forEach { each[$0] += length } }
+            }
+            if opens { active.insert(index) } else { active.remove(index) }
+            last = time
+        }
+        return (each, clock)
     }
 
     /// Numbers in the app's language, and semicolons between fields where the decimal mark is a comma, so
@@ -111,7 +143,7 @@ struct Report {
         let header = [
             String(localized: "Date"), String(localized: "Start time"), String(localized: "End time"),
             String(localized: "Project"), String(localized: "Task"), String(localized: "Hours"),
-            String(localized: "Amount (\(Currency.symbol()))"),
+            String(localized: "Amount (\(Currency.symbol()))"), String(localized: "Hours in parallel"),
         ]
         var lines = [header.map { Self.csvField($0, separator: separator) }.joined(separator: separator)]
         for entry in entries {
@@ -127,6 +159,7 @@ struct Report {
                 entry.task?.name ?? "",
                 hours.formatted(decimal),
                 value,
+                Decimal((parallel[entry.persistentModelID] ?? 0) / 3600).formatted(decimal),
             ].map { Self.csvField($0, separator: separator) }.joined(separator: separator))
         }
         return lines.joined(separator: "\n") + "\n"

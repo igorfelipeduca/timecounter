@@ -49,7 +49,7 @@ struct PlayerButton: View {
     var body: some View {
         let task = state.entry?.task
         Button {
-            if state.isRunning { store.stop() } else if let task { store.start(task) }
+            if state.isRunning { store.stop(state.entry) } else if let task { store.start(task) }
         } label: {
             let size = Zoom.size(self.size)
             Image(systemName: state.isRunning ? "pause.fill" : "play.fill")

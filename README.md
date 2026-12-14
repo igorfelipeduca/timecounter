@@ -78,7 +78,13 @@ Setup does four things:
 - registers the MCP server with `claude mcp add --scope user timecounter`;
 - writes the `timecounter` skill to `skills/timecounter/SKILL.md` inside `~/.claude`, `~/.codex` and `~/.cursor`, for each agent installed. The app rewrites it when a new version changes it.
 
-After that, sending a prompt in a project folder starts the timer for the project whose folder matches, and the entry ends at the last activity once the session has been quiet for the idle limit (10 minutes by default, adjustable in Settings). Each entry remembers the Claude Code session that started it: that session's hooks keep it alive even outside the project's folder, and another session's `stop` leaves it running.
+After that, sending a prompt in a project folder starts the timer for the project whose folder matches, and the entry ends at the last activity once the session has been quiet for the idle limit (10 minutes by default, adjustable in Settings).
+
+### Sessions in parallel
+
+Each Claude Code session has its own timer, and so do you: two sessions working on different tasks count at the same time, beside the timer you start by hand. A session's `start` and `stop` only touch its own timer, and its hooks keep that timer alive wherever it works; when you're already timing the folder's project by hand, its hooks keep your timer going instead of starting a second one. The menu bar shows how many timers are running, and the popover lists them, each with its own stop button.
+
+Each task keeps its full time. Reports show alongside it how much of each project ran in parallel with other timers, and the clock time when the hours add up to more than it; the CSV export has the hours in parallel of every entry.
 
 ### AI usage
 
@@ -97,7 +103,7 @@ timecounter usage --provider Cursor --model gpt-5 --input 12000 --output 3400
 ```text
 timecounter status                         what's running now
 timecounter start <task> [-p <project>]    start counting (without -p the project comes from the current folder)
-timecounter stop                           stop counting (from Claude Code, only a timer that session started)
+timecounter stop                           stop counting (from Claude Code, only that session's timer)
 timecounter projects                       list projects, folders and tasks
 timecounter entries [-p <project>] [-n <n>]
                                            list the latest entries with their numbers

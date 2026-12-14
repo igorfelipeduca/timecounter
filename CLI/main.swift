@@ -3,9 +3,10 @@ import Foundation
 let usage = """
 usage: timecounter <command>
 
-  status                          what is counting right now
+  status                          what is counting right now: your timer, then the ones running beside it
   start <task> [-p <project>]     starts counting (without -p, the project comes from the current folder)
   stop                            stops counting
+                                  each Claude session has its own timer, and start and stop only touch the caller's
   projects                        lists projects, folders and tasks
   entries [-p <project>] [-n <count>]
                                   lists the latest entries with their numbers (10 by default)
@@ -95,7 +96,7 @@ func run(_ request: Request) -> Never {
 
 switch args.first {
 case "status":
-    run(Request(command: .status))
+    run(Request(command: .status, session: agentSession))
 case "stop":
     run(Request(command: .stop, session: agentSession))
 case "projects":
@@ -112,7 +113,7 @@ case "import-timemator":
 case "start":
     let project = take("-p", "--project")
     let task = rest.joined(separator: " ")
-    run(Request(command: .start, task: task.isEmpty ? nil : task, project: project, cwd: cwd, source: "manual", session: agentSession))
+    run(Request(command: .start, task: task.isEmpty ? nil : task, project: project, cwd: cwd, source: agentSession == nil ? "manual" : "claude", session: agentSession))
 case "entries":
     run(Request(command: .entries, project: take("-p", "--project"), limit: take("-n").flatMap { Int($0) }))
 case "edit":

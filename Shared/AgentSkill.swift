@@ -49,9 +49,11 @@ nonisolated enum AgentSkill {
 
         ## Timer
 
-        - `timecounter status`: what is being timed now.
-        - `timecounter start "<task>"`: start timing a task in the current folder's project. It stops whatever was running. Use a short, recognisable name, like a ticket and its title: `timecounter start "ABC-214 Login screen"`. Add `-p "<project>"` to pick the project by name.
-        - `timecounter stop`: stop timing. Run from Claude Code, it only stops a timer that the same session started, so parallel sessions don't end each other's timers.
+        - `timecounter status`: your timer, then the other timers running beside it.
+        - `timecounter start "<task>"`: start timing a task in the current folder's project. It ends your previous timer. Use a short, recognisable name, like a ticket and its title: `timecounter start "ABC-214 Login screen"`. Add `-p "<project>"` to pick the project by name.
+        - `timecounter stop`: stop timing.
+
+        Each Claude Code session has its own timer, which runs beside the user's and other sessions' timers: `start` and `stop` only touch yours. Another task showing up in `status` is someone else's work in parallel, not a change to your timer.
         - `timecounter projects`: list projects with their folders and tasks.
 
         Start the timer when you begin working on a task and stop it when the task is done. When the work continues an existing task, reuse its name from `timecounter projects`.

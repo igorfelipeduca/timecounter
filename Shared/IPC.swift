@@ -12,7 +12,12 @@ nonisolated struct Request: Codable {
     var source: String?
     var entries: [ImportedEntry]?
     var usage: UsageReport?
+    /// The Claude Code session the request runs in, so one session's stop can't end another's timer.
+    var session: String?
 }
+
+/// Set by Claude Code for every command it runs and for the MCP server it starts.
+nonisolated let agentSession = ProcessInfo.processInfo.environment["CLAUDE_CODE_SESSION_ID"]
 
 /// Tokens an agent reports about itself with `timecounter usage`.
 nonisolated struct UsageReport: Codable {

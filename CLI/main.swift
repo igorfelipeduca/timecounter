@@ -71,7 +71,7 @@ switch args.first {
 case "status":
     run(Request(command: .status))
 case "stop":
-    run(Request(command: .stop))
+    run(Request(command: .stop, session: agentSession))
 case "projects":
     run(Request(command: .projects))
 case "import-timemator":
@@ -91,7 +91,7 @@ case "start":
         rest.removeSubrange(i...(i + 1))
     }
     let task = rest.joined(separator: " ")
-    run(Request(command: .start, task: task.isEmpty ? nil : task, project: project, cwd: cwd, source: "manual"))
+    run(Request(command: .start, task: task.isEmpty ? nil : task, project: project, cwd: cwd, source: "manual", session: agentSession))
 case "usage":
     var rest = Array(args.dropFirst())
     func take(_ names: String...) -> String? {
@@ -111,7 +111,8 @@ case "hook":
     let input = FileHandle.standardInput.readDataToEndOfFile()
     let event = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any]
     let folder = event?["cwd"] as? String ?? cwd
-    _ = try? send(Request(command: .heartbeat, cwd: folder, source: "claude"))
+    let session = event?["session_id"] as? String ?? agentSession
+    _ = try? send(Request(command: .heartbeat, cwd: folder, source: "claude", session: session))
     exit(0)
 case "mcp":
     MCPServer.run()

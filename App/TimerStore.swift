@@ -97,7 +97,7 @@ final class TimerStore {
     /// project's last task, or creates "General". Named tasks are looked up, and created, in the folder of the
     /// last task used: that's the current billing period.
     @discardableResult
-    func start(task taskName: String?, in project: Project, source: EntrySource, at date: Date = .now) -> TimeEntry {
+    func start(task taskName: String?, in project: Project, source: EntrySource, at date: Date = .now, session: String? = nil) -> TimeEntry {
         let name = taskName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let last = project.lastUsedTask
         let task: TaskItem
@@ -107,14 +107,15 @@ final class TimerStore {
             task = project.taskList.first { $0.folder == last?.folder && $0.name.caseInsensitiveCompare(name) == .orderedSame }
                 ?? makeTask(name, in: project, folder: last?.folder)
         }
-        return start(task, source: source, at: date)
+        return start(task, source: source, at: date, session: session)
     }
 
     @discardableResult
-    func start(_ task: TaskItem, source: EntrySource = .manual, at date: Date = .now) -> TimeEntry {
+    func start(_ task: TaskItem, source: EntrySource = .manual, at date: Date = .now, session: String? = nil) -> TimeEntry {
         endRunning(at: date)
         autoPaused = nil
         let entry = TimeEntry(start: date, source: source, task: task)
+        entry.session = session
         if source == .claude { entry.lastActivity = date }
         context.insert(entry)
         save()
@@ -131,15 +132,15 @@ final class TimerStore {
         save()
     }
 
-    /// A Claude Code hook fired in `cwd`. Starts or keeps the timer of the project linked to that folder.
-    /// A manual timer on another project is left alone: only an explicit start replaces it.
+    /// A Claude Code hook fired in `cwd`. Keeps the timer its session started, wherever that session works, or
+    /// starts or keeps the timer of the project linked to that folder. A manual timer on another project is left
+    /// alone: only an explicit start replaces it.
     @discardableResult
-    func heartbeat(cwd: String, at date: Date = .now) -> Response {
-        guard let project = project(forFolder: cwd) else {
-            return Response(ok: false, message: "The folder \(cwd) isn't linked to any project")
-        }
+    func heartbeat(cwd: String, session: String? = nil, at date: Date = .now) -> Response {
+        let project = project(forFolder: cwd)
         if let current = running {
-            if current.task?.project == project {
+            let sameSession = session != nil && current.session == session
+            if sameSession || (project != nil && current.task?.project == project) {
                 current.lastActivity = date
                 save()
                 return status()
@@ -148,7 +149,10 @@ final class TimerStore {
                 return Response(ok: true, message: "A manual timer for another project keeps running", running: summary(current))
             }
         }
-        start(task: nil, in: project, source: .claude, at: date)
+        guard let project else {
+            return Response(ok: false, message: "The folder \(cwd) isn't linked to any project")
+        }
+        start(task: nil, in: project, source: .claude, at: date, session: session)
         return status()
     }
 
@@ -238,10 +242,13 @@ final class TimerStore {
         case .status:
             return status()
         case .heartbeat:
-            return heartbeat(cwd: request.cwd ?? "")
+            return heartbeat(cwd: request.cwd ?? "", session: request.session)
         case .stop:
             guard let current = running else { return Response(ok: true, message: "Nothing was counting") }
             let task = current.task?.name ?? ""
+            if let session = request.session, let owner = current.session, owner != session {
+                return Response(ok: true, message: "\(task) keeps running: another Claude session started it", running: summary(current))
+            }
             stop()
             return Response(ok: true, message: "Stopped \(task) at \(current.duration(at: .now).short)")
         case .importEntries:
@@ -261,7 +268,7 @@ final class TimerStore {
                     ?? "The folder \(request.cwd ?? "") isn't linked to any project"
                 return Response(ok: false, message: "\(what). Projects: \(names.isEmpty ? "none" : names)")
             }
-            start(task: request.task, in: project, source: source)
+            start(task: request.task, in: project, source: source, session: request.session)
             return status()
         }
     }

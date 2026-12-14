@@ -69,11 +69,11 @@ enum MCPServer {
         let request: Request
         switch name {
         case "timer_status": request = Request(command: .status)
-        case "stop_timer": request = Request(command: .stop)
+        case "stop_timer": request = Request(command: .stop, session: agentSession)
         case "list_projects": request = Request(command: .projects)
         case "start_task":
             request = Request(command: .start, task: arguments["task"] as? String,
-                              project: arguments["project"] as? String, cwd: cwd, source: "claude")
+                              project: arguments["project"] as? String, cwd: cwd, source: "claude", session: agentSession)
         case "report_usage":
             let report = UsageReport(provider: arguments["provider"] as? String ?? "", model: arguments["model"] as? String,
                                      inputTokens: arguments["input_tokens"] as? Int, outputTokens: arguments["output_tokens"] as? Int,

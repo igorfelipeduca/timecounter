@@ -141,6 +141,8 @@ final class TimeEntry {
     var sourceRaw: String = EntrySource.manual.rawValue
     /// Last heartbeat from a Claude Code hook; the idle auto-pause ends the entry here.
     var lastActivity: Date?
+    /// Claude Code session that started the entry; nil when the user started it.
+    var session: String?
     var task: TaskItem?
 
     init(start: Date, end: Date? = nil, source: EntrySource, task: TaskItem) {

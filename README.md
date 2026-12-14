@@ -78,7 +78,7 @@ Setup does four things:
 - registers the MCP server with `claude mcp add --scope user timecounter`;
 - writes the `timecounter` skill to `skills/timecounter/SKILL.md` inside `~/.claude`, `~/.codex` and `~/.cursor`, for each agent installed. The app rewrites it when a new version changes it.
 
-After that, sending a prompt in a project folder starts the timer for the project whose folder matches, and the entry ends at the last activity once the session has been quiet for the idle limit (10 minutes by default, adjustable in Settings).
+After that, sending a prompt in a project folder starts the timer for the project whose folder matches, and the entry ends at the last activity once the session has been quiet for the idle limit (10 minutes by default, adjustable in Settings). Each entry remembers the Claude Code session that started it: that session's hooks keep it alive even outside the project's folder, and another session's `stop` leaves it running.
 
 ### AI usage
 
@@ -97,7 +97,7 @@ timecounter usage --provider Cursor --model gpt-5 --input 12000 --output 3400
 ```text
 timecounter status                         what's running now
 timecounter start <task> [-p <project>]    start counting (without -p the project comes from the current folder)
-timecounter stop                           stop counting
+timecounter stop                           stop counting (from Claude Code, only a timer that session started)
 timecounter projects                       list projects, folders and tasks
 timecounter usage --provider <ai> [...]    record the tokens an AI spent on the project (see AI usage above)
 timecounter import-timemator [file]        import entries from Timemator (running it again doesn't duplicate)

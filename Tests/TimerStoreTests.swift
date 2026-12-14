@@ -95,6 +95,33 @@ struct TimerStoreTests {
         #expect(entry.end == nil)
     }
 
+    @Test func stopFromAnotherSessionLeavesTheTimerRunning() {
+        let start = Request(command: .start, task: "PIN-214", cwd: "/tmp/tc-tests/pinecrest", source: "claude", session: "a")
+        #expect(store.handle(start).ok)
+        let other = store.handle(Request(command: .stop, session: "b"))
+        #expect(other.message.contains("another Claude session"))
+        #expect(store.running?.session == "a")
+
+        store.handle(Request(command: .stop, session: "a"))
+        #expect(store.running == nil)
+
+        store.handle(start)
+        store.handle(Request(command: .stop))
+        #expect(store.running == nil)
+    }
+
+    @Test func sessionHeartbeatKeepsItsTimerAliveOutsideTheProjectFolder() {
+        let visor = Project(name: "Visor")
+        store.context.insert(visor)
+        let entry = store.start(task: "Watch app", in: visor, source: .claude, at: t0, session: "a")
+        store.heartbeat(cwd: "/tmp/tc-tests/unlinked", session: "b", at: t0 + 300)
+        #expect(entry.lastActivity == t0)
+        store.heartbeat(cwd: "/tmp/tc-tests/unlinked", session: "a", at: t0 + 600)
+        #expect(entry.lastActivity == t0 + 600)
+        store.pauseIfIdle(at: t0 + 600 + 11 * 60)
+        #expect(entry.end == t0 + 600)
+    }
+
     @Test func socketRoundTrip() async throws {
         let path = "/tmp/tc-test-\(UUID().uuidString.prefix(8)).sock"
         store.startServer(path: path)

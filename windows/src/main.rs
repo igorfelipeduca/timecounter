@@ -100,20 +100,20 @@ fn usage_scan_pass_inner(app:&tauri::AppHandle)->Result<(bool,usize),String>{
  let roots=[("Claude Code",home.join(".claude").join("projects")),("Codex",home.join(".codex").join("sessions"))];
  let mut files=Vec::new();for(provider,root)in roots{if let Ok(walk)=walkdir(&root){for p in walk{files.push((provider,p));}}}
  let mut c=db()?;let paths=project_paths(&c).unwrap_or_default();
- let budget=std::env::var("TIMECOUTER_USAGE_SCAN_BUDGET_BYTES").ok().and_then(|v|v.parse::<u64>().ok()).unwrap_or(24*1024*1024).max(1024*1024);
- let per_file:u64=8*1024*1024;let mut spent=0u64;let mut inserted=0usize;let mut more=false;
- for(provider,path)in files{if spent>=budget{more=true;break}if let Ok(n)=scan_usage_file(&mut c,provider,&path,&paths,&mut spent,per_file){inserted+=n}}
+ let budget:u64=32*1024*1024;
+ let per_file:u64=16*1024*1024;let mut spent=0u64;let mut inserted=0usize;let mut more=false;
+ for(provider,path)in files{if spent>=budget{more=true;break}if let Ok((n,complete))=scan_usage_file(&mut c,provider,&path,&paths,&mut spent,per_file){inserted+=n;if !complete{more=true}}}
  if inserted>0{let _=app.emit("usage-updated",inserted);}
  Ok((more,inserted))
 }
 #[allow(clippy::too_many_arguments)]
-fn scan_usage_file(c:&mut Connection,provider:&str,path:&Path,projects:&[(String,i64)],spent:&mut u64,per_file:u64)->Result<usize,String>{
+fn scan_usage_file(c:&mut Connection,provider:&str,path:&Path,projects:&[(String,i64)],spent:&mut u64,per_file:u64)->Result<(usize,bool),String>{
  let key=path.to_string_lossy().to_string();let meta=fs::metadata(path).map_err(|e|e.to_string())?;let size=meta.len();let mtime=meta.modified().ok().and_then(|t|t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d|d.as_secs()).unwrap_or(0);
  let(prev_offset,prev_state)=c.query_row("SELECT offset,state FROM usage_scan WHERE path=?",[&key],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?))).optional().map_err(|e|e.to_string())?.unwrap_or((0,"{}".into()));
  let mut state:serde_json::Value=serde_json::from_str(&prev_state).unwrap_or_default();let mut offset=prev_offset.max(0) as u64;
  let prev_size=state["size"].as_u64();let prev_mtime=state["mtime"].as_u64();
  let unchanged=prev_size==Some(size)&&prev_mtime==Some(mtime)&&offset==size;
- if unchanged{return Ok(0)}
+ if unchanged{return Ok((0,true))}
  let sig=file_signature(path,size);let prev_sig=state["sig"].as_str().unwrap_or("").to_string();
  if !prev_sig.is_empty()&&prev_sig!=sig{offset=0;state=serde_json::json!({});}
  if offset>size{offset=0;state=serde_json::json!({});}
@@ -121,13 +121,13 @@ fn scan_usage_file(c:&mut Connection,provider:&str,path:&Path,projects:&[(String
  if offset>=size{
   next["size"]=serde_json::json!(size);next["mtime"]=serde_json::json!(mtime);next["sig"]=serde_json::json!(sig);
   c.execute("INSERT INTO usage_scan(path,offset,state) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset,state=excluded.state",params![key,size as i64,serde_json::to_string(&next).unwrap_or_else(|_|"{}".into())]).map_err(|e|e.to_string())?;
-  return Ok(0)
+  return Ok((0,true))
  }
  let limit=(size-offset).min(per_file);
  let mut file=File::open(path).map_err(|e|e.to_string())?;file.seek(SeekFrom::Start(offset)).map_err(|e|e.to_string())?;let mut data=Vec::with_capacity(limit as usize);file.take(limit).read_to_end(&mut data).map_err(|e|e.to_string())?;
- if data.is_empty(){return Ok(0)}
- let at_eof=offset+data.len() as u64>=size;let end=if at_eof{data.len()}else{match data.iter().rposition(|b|*b==b'\n'){Some(i)=>i+1,None=>{*spent+=data.len() as u64;return Ok(0)}}};
- if end==0{return Ok(0)}
+ if data.is_empty(){return Ok((0,false))}
+ let at_eof=offset+data.len() as u64>=size;let end=if at_eof{data.len()}else{match data.iter().rposition(|b|*b==b'\n'){Some(i)=>i+1,None=>{*spent+=data.len() as u64;return Ok((0,false))}}};
+ if end==0{return Ok((0,true))}
  let mut pending:Vec<(String,i64,String,i64,i64,i64,String)>=Vec::new();
  for line in data[..end].split(|b|*b==b'\n').filter(|l|!l.is_empty()){
   let Ok(v)=serde_json::from_slice::<serde_json::Value>(line)else{continue};
@@ -157,7 +157,7 @@ fn scan_usage_file(c:&mut Connection,provider:&str,path:&Path,projects:&[(String
  }
  next["size"]=serde_json::json!(size);next["mtime"]=serde_json::json!(mtime);next["sig"]=serde_json::json!(sig);
  tx.execute("INSERT INTO usage_scan(path,offset,state) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset,state=excluded.state",params![key,(offset+end as u64) as i64,serde_json::to_string(&next).unwrap_or_else(|_|"{}".into())]).map_err(|e|e.to_string())?;
- tx.commit().map_err(|e|e.to_string())?;*spent+=end as u64;Ok(added)
+ tx.commit().map_err(|e|e.to_string())?;*spent+=end as u64;Ok((added,offset+end as u64>=size))
 }
 fn walkdir(root:&Path)->Result<Vec<PathBuf>,String>{let mut files=Vec::new();let mut todo=vec![root.to_path_buf()];while let Some(dir)=todo.pop(){let Ok(entries)=fs::read_dir(dir)else{continue};for e in entries.flatten(){let p=e.path();if p.is_dir(){todo.push(p)}else if p.extension().is_some_and(|x|x=="jsonl"){files.push(p)}}}Ok(files)}
 

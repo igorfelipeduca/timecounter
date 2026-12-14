@@ -7,6 +7,13 @@ usage: timecounter <command>
   start <task> [-p <project>]     starts counting (without -p, the project comes from the current folder)
   stop                            stops counting
   projects                        lists projects, folders and tasks
+  entries [-p <project>] [-n <count>]
+                                  lists the latest entries with their numbers (10 by default)
+  edit <number> [--start <time>] [--end <time>] [--task <task>] [-p <project>]
+                                  changes an entry; a time is now, 14:30 (on the entry's day), 2026-12-14 14:30 or ISO 8601
+  add <task> --start <time> --end <time> [-p <project>]
+                                  adds a finished entry (without -p, the project comes from the current folder)
+  delete <number>                 deletes an entry
   usage --provider <ai> [--model <model>] [--tokens <n> | --input <n> --output <n>] [-p <project>]
                                   notes the tokens an AI spent in the project (Claude Code and Codex are read on their own)
   import-timemator [file]         brings in the Timemator entries (running it again doesn't duplicate)
@@ -18,6 +25,25 @@ usage: timecounter <command>
 
 let args = Array(CommandLine.arguments.dropFirst())
 let cwd = FileManager.default.currentDirectoryPath
+var rest = Array(args.dropFirst())
+
+/// Removes an option and its value from `rest` and returns the value.
+func take(_ names: String...) -> String? {
+    guard let i = rest.firstIndex(where: names.contains), i + 1 < rest.count else { return nil }
+    defer { rest.removeSubrange(i...(i + 1)) }
+    return rest[i + 1]
+}
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+/// The entry number given as the first argument, with or without its "#".
+func entryNumber() -> Int {
+    guard let id = rest.first.flatMap({ Int($0.trimmingPrefix("#")) }) else { fail("Say which entry, by the number timecounter entries shows") }
+    return id
+}
 
 /// Sends to the running app, opening it in the background first when the socket isn't there.
 func send(_ request: Request) throws -> Response {
@@ -84,25 +110,22 @@ case "import-timemator":
         exit(1)
     }
 case "start":
-    var rest = Array(args.dropFirst())
-    var project: String?
-    if let i = rest.firstIndex(where: { $0 == "-p" || $0 == "--project" }), i + 1 < rest.count {
-        project = rest[i + 1]
-        rest.removeSubrange(i...(i + 1))
-    }
+    let project = take("-p", "--project")
     let task = rest.joined(separator: " ")
     run(Request(command: .start, task: task.isEmpty ? nil : task, project: project, cwd: cwd, source: "manual", session: agentSession))
+case "entries":
+    run(Request(command: .entries, project: take("-p", "--project"), limit: take("-n").flatMap { Int($0) }))
+case "edit":
+    let start = take("--start"), end = take("--end"), task = take("--task"), project = take("-p", "--project")
+    run(Request(command: .edit, task: task, project: project, id: entryNumber(), start: start, end: end))
+case "add":
+    let start = take("--start"), end = take("--end"), project = take("-p", "--project")
+    let task = rest.joined(separator: " ")
+    run(Request(command: .add, task: task.isEmpty ? nil : task, project: project, cwd: cwd, start: start, end: end))
+case "delete":
+    run(Request(command: .delete, id: entryNumber()))
 case "usage":
-    var rest = Array(args.dropFirst())
-    func take(_ names: String...) -> String? {
-        guard let i = rest.firstIndex(where: names.contains), i + 1 < rest.count else { return nil }
-        defer { rest.removeSubrange(i...(i + 1)) }
-        return rest[i + 1]
-    }
-    guard let provider = take("--provider") else {
-        FileHandle.standardError.write(Data("Say which AI with --provider\n".utf8))
-        exit(1)
-    }
+    guard let provider = take("--provider") else { fail("Say which AI with --provider") }
     let report = UsageReport(provider: provider, model: take("--model"), inputTokens: take("--input").flatMap { Int($0) },
                              outputTokens: take("--output").flatMap { Int($0) }, tokens: take("--tokens").flatMap { Int($0) })
     run(Request(command: .usage, project: take("-p", "--project"), cwd: cwd, usage: report))

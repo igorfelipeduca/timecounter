@@ -99,12 +99,21 @@ timecounter status                         what's running now
 timecounter start <task> [-p <project>]    start counting (without -p the project comes from the current folder)
 timecounter stop                           stop counting (from Claude Code, only a timer that session started)
 timecounter projects                       list projects, folders and tasks
+timecounter entries [-p <project>] [-n <n>]
+                                           list the latest entries with their numbers
+timecounter edit <number> [--start <time>] [--end <time>] [--task <task>] [-p <project>]
+                                           change an entry's times, task or project
+timecounter add <task> --start <time> --end <time> [-p <project>]
+                                           add a finished entry
+timecounter delete <number>                delete an entry
 timecounter usage --provider <ai> [...]    record the tokens an AI spent on the project (see AI usage above)
 timecounter import-timemator [file]        import entries from Timemator (running it again doesn't duplicate)
 timecounter hook                           receives Claude Code hook events on stdin
 timecounter mcp                            MCP server over stdio
 timecounter setup                          install the command, connect hooks and MCP, and install the skill
 ```
+
+A time is `now`, `14:30` (on the entry's own day, or today for `add`), `2026-12-14 14:30` or ISO 8601. `entries` prints times in the same form, so a line can be copied back into `edit`. This is how an agent fixes a timer that ended early: `timecounter edit 262 --end now`.
 
 ### Coming from Timemator
 

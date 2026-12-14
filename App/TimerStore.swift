@@ -98,16 +98,15 @@ final class TimerStore {
     /// last task used: that's the current billing period.
     @discardableResult
     func start(task taskName: String?, in project: Project, source: EntrySource, at date: Date = .now, session: String? = nil) -> TimeEntry {
+        start(task(named: taskName, in: project, folder: project.lastUsedTask?.folder), source: source, at: date, session: session)
+    }
+
+    /// With no name, the project's last task or a new "General"; otherwise the task with that name in `folder`, created when missing.
+    func task(named taskName: String?, in project: Project, folder: TaskFolder?) -> TaskItem {
         let name = taskName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let last = project.lastUsedTask
-        let task: TaskItem
-        if name.isEmpty {
-            task = last ?? makeTask(String(localized: "General"), in: project)
-        } else {
-            task = project.taskList.first { $0.folder == last?.folder && $0.name.caseInsensitiveCompare(name) == .orderedSame }
-                ?? makeTask(name, in: project, folder: last?.folder)
-        }
-        return start(task, source: source, at: date, session: session)
+        if name.isEmpty { return project.lastUsedTask ?? makeTask(String(localized: "General"), in: project) }
+        return project.taskList.first { $0.folder == folder && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            ?? makeTask(name, in: project, folder: folder)
     }
 
     @discardableResult
@@ -260,7 +259,7 @@ final class TimerStore {
                 Response.ProjectSummary(name: project.name, folder: project.folderPath, tasks: project.taskList.map(\.name))
             }
             return Response(ok: true, message: list.isEmpty ? "No projects yet" : "", projects: list)
-        case .start:
+        case .start, .add:
             let project = request.project.flatMap(project(named:)) ?? request.cwd.flatMap(project(forFolder:))
             guard let project else {
                 let names = projects.map(\.name).joined(separator: ", ")
@@ -268,9 +267,109 @@ final class TimerStore {
                     ?? "The folder \(request.cwd ?? "") isn't linked to any project"
                 return Response(ok: false, message: "\(what). Projects: \(names.isEmpty ? "none" : names)")
             }
+            if request.command == .add { return add(request, in: project) }
             start(task: request.task, in: project, source: source, session: request.session)
             return status()
+        case .entries:
+            let project = request.project.flatMap(project(named:))
+            if let name = request.project, project == nil { return Response(ok: false, message: "There's no project called \(name)") }
+            let all = (try? context.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start, order: .reverse)]))) ?? []
+            let shown = all.filter { project == nil || $0.task?.project == project }.prefix(request.limit ?? 10)
+            return Response(ok: true, message: shown.isEmpty ? "No entries yet" : shown.map(line).joined(separator: "\n"))
+        case .edit:
+            return edit(request)
+        case .delete:
+            guard let entry = request.id.flatMap(entry(number:)) else { return Response(ok: false, message: "There's no entry #\(request.id ?? 0)") }
+            let text = line(entry)
+            context.delete(entry)
+            save()
+            return Response(ok: true, message: "Deleted \(text)")
         }
+    }
+
+    // MARK: - Editing entries
+
+    /// The entry's row number in the store, which `timecounter entries` shows and `edit` and `delete` take.
+    /// shortcut: read from SwiftData's encoded identifier, which isn't documented; the tests fail if its format changes.
+    static func number(of entry: TimeEntry) -> Int? {
+        guard let data = try? JSONEncoder().encode(entry.persistentModelID),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let key = (json["implementation"] as? [String: Any])?["primaryKey"] as? String else { return nil }
+        return Int(key.dropFirst())
+    }
+
+    func entry(number: Int) -> TimeEntry? {
+        ((try? context.fetch(FetchDescriptor<TimeEntry>())) ?? []).first { Self.number(of: $0) == number }
+    }
+
+    static let stamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
+
+    /// "now", "14:30" on `day`, "2026-12-14 14:30" or ISO 8601, in the Mac's time zone.
+    static func time(_ text: String, on day: Date, now: Date = .now) -> Date? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        if text.lowercased() == "now" { return now }
+        if let date = stamp.date(from: text) ?? (try? Date(text, strategy: .iso8601)) { return date }
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
+        return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day)
+    }
+
+    /// "#262  2026-12-14 14:59 → 15:24  25min  Visor › Watch app  (claude)"
+    func line(_ entry: TimeEntry) -> String {
+        let id = Self.number(of: entry).map { "#\($0)" } ?? "#?"
+        let start = Self.stamp.string(from: entry.start)
+        let end = entry.end.map { end in
+            let text = Self.stamp.string(from: end)
+            return text.prefix(10) == start.prefix(10) ? String(text.dropFirst(11)) : text
+        } ?? "now"
+        let task = "\(entry.task?.project?.name ?? "") › \(entry.task?.name ?? "")"
+        return "\(id)  \(start) → \(end)  \(entry.duration(at: .now).short)  \(task)  (\(entry.sourceRaw))"
+    }
+
+    private func edit(_ request: Request) -> Response {
+        guard let entry = request.id.flatMap(entry(number:)) else { return Response(ok: false, message: "There's no entry #\(request.id ?? 0)") }
+        var start = entry.start, end = entry.end
+        if let text = request.start {
+            guard let date = Self.time(text, on: entry.start) else { return badTime(text) }
+            start = date
+        }
+        if let text = request.end {
+            guard let date = Self.time(text, on: start) else { return badTime(text) }
+            end = date
+        }
+        guard end.map({ $0 > start }) ?? (start <= .now) else { return Response(ok: false, message: "The end has to be after the start") }
+        if request.task != nil || request.project != nil {
+            if let name = request.project, project(named: name) == nil { return Response(ok: false, message: "There's no project called \(name)") }
+            guard let project = request.project.flatMap(project(named:)) ?? entry.task?.project else {
+                return Response(ok: false, message: "Say which project with -p")
+            }
+            let folder = project == entry.task?.project ? entry.task?.folder : project.lastUsedTask?.folder
+            entry.task = task(named: request.task ?? entry.task?.name, in: project, folder: folder)
+        }
+        entry.start = start
+        entry.end = end
+        save()
+        return Response(ok: true, message: "Changed \(line(entry))")
+    }
+
+    private func add(_ request: Request, in project: Project) -> Response {
+        guard let startText = request.start, let endText = request.end else { return Response(ok: false, message: "Give the entry a --start and an --end") }
+        guard let start = Self.time(startText, on: .now) else { return badTime(startText) }
+        guard let end = Self.time(endText, on: start) else { return badTime(endText) }
+        guard end > start else { return Response(ok: false, message: "The end has to be after the start") }
+        let entry = TimeEntry(start: start, end: end, source: .manual, task: task(named: request.task, in: project, folder: project.lastUsedTask?.folder))
+        context.insert(entry)
+        save()
+        return Response(ok: true, message: "Added \(line(entry))")
+    }
+
+    private func badTime(_ text: String) -> Response {
+        Response(ok: false, message: "Couldn't read the time \"\(text)\". Use now, 14:30, 2026-12-14 14:30 or ISO 8601")
     }
 
     /// An agent saying how many tokens it spent. Providers read from their logs are skipped so they count once.

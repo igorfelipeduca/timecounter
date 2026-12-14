@@ -122,6 +122,42 @@ struct TimerStoreTests {
         #expect(entry.end == t0 + 600)
     }
 
+    @Test func entriesAreListedEditedAddedAndDeletedByNumber() throws {
+        let entry = store.start(task: "PIN-214", in: pinecrest, source: .claude, at: t0)
+        store.stop(at: t0 + 600)
+        let id = try #require(TimerStore.number(of: entry))
+        #expect(store.entry(number: id) === entry)
+        #expect(store.handle(Request(command: .entries)).message.contains("#\(id)  "))
+
+        let later = (t0 + 1800).ISO8601Format()
+        let edited = store.handle(Request(command: .edit, task: "PIN-215", id: id, end: later))
+        #expect(edited.ok)
+        #expect(entry.end == t0 + 1800)
+        #expect(entry.task?.name == "PIN-215")
+        #expect(entry.task?.project === pinecrest)
+
+        #expect(!store.handle(Request(command: .edit, id: id, end: (t0 - 60).ISO8601Format())).ok)
+        #expect(!store.handle(Request(command: .edit, project: "Nope", id: id)).ok)
+        #expect(entry.end == t0 + 1800)
+
+        let added = store.handle(Request(command: .add, task: "Reunião", project: "Pinecrest", start: (t0 + 3600).ISO8601Format(), end: (t0 + 5400).ISO8601Format()))
+        #expect(added.ok)
+        #expect(pinecrest.taskList.first { $0.name == "Reunião" }?.entryList.first?.source == .manual)
+
+        #expect(store.handle(Request(command: .delete, id: id)).ok)
+        #expect(store.entry(number: id) == nil)
+        #expect(!store.handle(Request(command: .edit, id: id, end: "now")).ok)
+    }
+
+    @Test func entryTimesReadClockTimesOnTheGivenDay() throws {
+        let day = Calendar.current.startOfDay(for: t0)
+        #expect(TimerStore.time("now", on: day, now: t0) == t0)
+        #expect(TimerStore.time("14:30", on: t0) == day + 14.5 * 3600)
+        #expect(TimerStore.time(TimerStore.stamp.string(from: t0), on: .now) == TimerStore.stamp.date(from: TimerStore.stamp.string(from: t0)))
+        #expect(TimerStore.time("25:00", on: t0) == nil)
+        #expect(TimerStore.time("ontem", on: t0) == nil)
+    }
+
     @Test func socketRoundTrip() async throws {
         let path = "/tmp/tc-test-\(UUID().uuidString.prefix(8)).sock"
         store.startServer(path: path)

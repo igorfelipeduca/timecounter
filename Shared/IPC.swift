@@ -2,7 +2,7 @@ import Foundation
 
 /// One request line from the CLI to the app over the Unix socket.
 nonisolated struct Request: Codable {
-    enum Command: String, Codable { case status, start, stop, heartbeat, projects, importEntries, usage }
+    enum Command: String, Codable { case status, start, stop, heartbeat, projects, importEntries, usage, entries, edit, add, delete }
 
     var command: Command
     var task: String?
@@ -14,6 +14,13 @@ nonisolated struct Request: Codable {
     var usage: UsageReport?
     /// The Claude Code session the request runs in, so one session's stop can't end another's timer.
     var session: String?
+    /// The entry `edit` and `delete` change, by the number `entries` shows.
+    var id: Int?
+    /// Times for `edit` and `add`: "now", "14:30", "2026-12-14 14:30" or ISO 8601.
+    var start: String?
+    var end: String?
+    /// How many entries `entries` lists.
+    var limit: Int?
 }
 
 /// Set by Claude Code for every command it runs and for the MCP server it starts.

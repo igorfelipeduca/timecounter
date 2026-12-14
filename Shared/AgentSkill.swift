@@ -56,6 +56,15 @@ nonisolated enum AgentSkill {
 
         Start the timer when you begin working on a task and stop it when the task is done. When the work continues an existing task, reuse its name from `timecounter projects`.
 
+        ## Fix entries
+
+        When an entry is wrong (it ended too early, ran too long, or landed on the wrong task), fix it with these instead of touching TimeCounter's files:
+
+        - `timecounter entries`: the latest entries, each with its number. `-p "<project>"` shows one project, `-n <count>` shows more.
+        - `timecounter edit <number> --start <time> --end <time> --task "<task>" -p "<project>"`: change any of them. A time is `now`, `14:30` (on the entry's own day) or `2026-12-14 14:30`.
+        - `timecounter add "<task>" --start <time> --end <time>`: add a finished entry that's missing.
+        - `timecounter delete <number>`: delete an entry.
+
         ## Report the tokens you spent
 
         At the end of a work session, report your usage:

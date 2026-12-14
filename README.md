@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/igorfelipeduca/timecounter/releases/latest"><b>Download for macOS 26+</b></a>
+  <a href="https://github.com/leobrqz/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip"><b>Download for Windows 10 / 11</b> (x64 ZIP)</a>
   ·
-  <a href="#windows"><b>Windows 10 / 11 · Portable ZIP</b></a>
+  <a href="https://github.com/igorfelipeduca/timecounter/releases/latest"><b>Download for macOS 26+</b> (DMG)</a>
   ·
   <a href="#connect-it-to-your-ai-agents">AI agents</a>
   ·
@@ -60,13 +60,13 @@
 
 ### Windows
 
-Windows 10 or 11 (x64) with the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download).
+The portable app runs on Windows 10 and 11 (x64) with the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). You can skip the [developer tools](#windows-development).
 
-**The portable ZIP is not yet on [GitHub Releases](https://github.com/leobrqz/timecounter/releases).** If you already have `TimeCounter-portable.zip`, you can run it without an installer. Node.js, npm and Rust are for [developers](#windows-development) only.
+1. [Download TimeCounter for Windows](https://github.com/leobrqz/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip).
+2. Right-click `TimeCounter-portable.zip` and choose **Extract All**. Keep both files together.
+3. Double-click **`TimeCounter.exe`**. The timer appears in the system tray.
 
-1. Extract the entire ZIP into a folder you want to keep.
-2. Open **`TimeCounter.exe`**. Leave `TimeCounterCLI.exe` beside it for optional command-line and agent integrations.
-3. Click the TimeCounter icon in the system tray to open the timer. Closing the window keeps the timer running. Choose **Quit** from the tray menu to exit.
+Closing the window keeps the timer running. Choose **Quit** from the tray menu to exit. The executables are unsigned. See the [release notes and SHA-256 checksum](https://github.com/leobrqz/timecounter/releases/tag/windows-v0.1.0).
 
 ### macOS
 

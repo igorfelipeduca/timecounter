@@ -28,9 +28,9 @@ Validate the tray panel, task tree, time entry and editing, timeline, reports an
 
 You need Windows 10 or 11 (x64) with the WebView2 Runtime. The portable package already includes everything else.
 
-To build from source, follow the [Windows build guide](../windows/README.md). It requires Rust with the MSVC toolchain, Node.js and the Visual Studio C++ build tools.
+[Download the Windows x64 ZIP](https://github.com/leobrqz/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip), extract both files and open **`TimeCounter.exe`**. Keep `TimeCounterCLI.exe` beside it for the command line and agent integrations.
 
-To install a ready-made package, extract `TimeCounter-portable.zip` and run `TimeCounter.exe`. `TimeCounterCLI.exe` sits next to it. Nothing else needs to be installed.
+Developers can follow the [Windows build guide](../windows/README.md#build-from-source) to compile and package the app.
 
 ## Use
 

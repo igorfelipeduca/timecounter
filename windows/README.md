@@ -4,7 +4,11 @@ Track time from the system tray on **Windows 10 or 11 (x64)**. The app uses the 
 
 ## Run the portable app
 
-This fork has not published a Windows release yet. If you have `TimeCounter-portable.zip`, extract it into a folder you want to keep and open **`TimeCounter.exe`**. You can skip the developer instructions below.
+1. [Download the portable ZIP for Windows x64](https://github.com/leobrqz/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip).
+2. Right-click `TimeCounter-portable.zip` and select **Extract All**.
+3. Open **`TimeCounter.exe`** from the extracted folder. Keep both executables together.
+
+The app runs without an installer. Node.js, npm and Rust are only needed to [build from source](#build-from-source). The executables are unsigned. The [release notes](https://github.com/leobrqz/timecounter/releases/tag/windows-v0.1.0) include the SHA-256 checksum.
 
 | File | What it does |
 |---|---|

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod integrations;
+mod opencode;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Serialize;
@@ -23,8 +24,10 @@ fn db() -> Result<Connection, String> {
       CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,name TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(project_id,folder_id,name));
       CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY,task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,start TEXT NOT NULL,end TEXT,source TEXT NOT NULL DEFAULT 'manual',last_activity TEXT);
       CREATE UNIQUE INDEX IF NOT EXISTS one_running_timer ON entries((1)) WHERE end IS NULL;
+      CREATE INDEX IF NOT EXISTS entries_task_period ON entries(task_id,start,end);
       CREATE INDEX IF NOT EXISTS entries_start ON entries(start);
       CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,provider TEXT NOT NULL,model TEXT NOT NULL DEFAULT '',day TEXT NOT NULL,input INTEGER NOT NULL DEFAULT 0,output INTEGER NOT NULL DEFAULT 0,cached INTEGER NOT NULL DEFAULT 0,folder TEXT NOT NULL DEFAULT '');
+      CREATE INDEX IF NOT EXISTS usage_day ON usage(day,project_id);
       CREATE TABLE IF NOT EXISTS usage_scan(path TEXT PRIMARY KEY,offset INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT '{}');
       CREATE TABLE IF NOT EXISTS usage_seen(message_id TEXT PRIMARY KEY,seen_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
@@ -36,7 +39,7 @@ fn db() -> Result<Connection, String> {
 }
 fn now() -> String { Local::now().format("%Y-%m-%d %H:%M:%S").to_string() }
 fn dt(s: &str) -> Option<NaiveDateTime> { NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").ok().or_else(|| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").ok()) }
-fn seconds(start: &str, end: Option<&str>) -> i64 { dt(start).map(|a| (dt(end.unwrap_or(&now())).unwrap_or(a) - a).num_seconds().max(0)).unwrap_or(0) }
+fn seconds(start: &str, end: Option<&str>) -> i64 { dt(start).map(|a| (end.and_then(dt).unwrap_or_else(||Local::now().naive_local()) - a).num_seconds().max(0)).unwrap_or(0) }
 fn clamp_entry(start: String, end: Option<String>) -> Result<(String, Option<String>), String> {
     let start = dt(&start).ok_or("Invalid start date/time")?;
     if let Some(end) = end { let end = dt(&end).ok_or("Invalid end date/time")?; if end <= start { return Err("End must be after start".into()); } Ok((start.format("%Y-%m-%d %H:%M:%S").to_string(), Some(end.format("%Y-%m-%d %H:%M:%S").to_string()))) }
@@ -54,16 +57,60 @@ fn setting(c:&Connection,key:&str,default:&str)->String { c.query_row("SELECT va
 fn read_settings(c:&Connection)->Settings { Settings { theme:setting(c,"theme","system"),currency:setting(c,"currency","USD"),language:setting(c,"language","en"),idle_minutes:setting(c,"idle_minutes","10").parse().unwrap_or(10).clamp(1,240),zoom:setting(c,"zoom","1").parse::<f64>().unwrap_or(1.0).clamp(0.8,1.5),contrast:setting(c,"contrast","0")=="1",reduce_transparency:setting(c,"reduce_transparency","0")=="1" } }
 fn range_default() -> (String,String) { let n=Local::now().naive_local().date(); let a=NaiveDate::from_ymd_opt(n.year(),n.month(),1).unwrap();let b=if n.month()==12{NaiveDate::from_ymd_opt(n.year()+1,1,1).unwrap()}else{NaiveDate::from_ymd_opt(n.year(),n.month()+1,1).unwrap()};(format!("{a} 00:00:00"),format!("{b} 00:00:00")) }
 fn range_or_default(start:Option<String>,end:Option<String>)->(String,String){let(d1,d2)=range_default();(start.unwrap_or(d1),end.unwrap_or(d2))}
-fn task_rate(folder_billable:bool,folder_rate:Option<f64>,project_rate:f64)->f64{if !folder_billable{0.0}else{folder_rate.unwrap_or(project_rate)}}
-fn get_task(c:&Connection,id:i64)->Result<Task,String>{c.query_row("SELECT t.id,t.project_id,t.folder_id,t.name,p.name,COALESCE(f.color,p.color),f.name,EXISTS(SELECT 1 FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),COALESCE((SELECT source FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),'manual'),COALESCE((SELECT SUM((julianday(COALESCE(x.end,datetime('now','localtime')))-julianday(x.start))*86400) FROM entries x WHERE x.task_id=t.id),0),CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN folders f ON f.id=t.folder_id WHERE t.id=?",[id],|r|Ok(Task{id:r.get(0)?,project_id:r.get(1)?,folder_id:r.get(2)?,name:r.get(3)?,project:r.get(4)?,color:r.get(5)?,folder:r.get(6)?,running:r.get(7)?,source:r.get(8)?,seconds:r.get::<_,f64>(9)?.round() as i64,rate:r.get(10)?,amount:0.0})).map_err(|e|e.to_string()).map(|mut t|{t.amount=t.seconds as f64/3600.0*t.rate;t})}
-fn all_tasks(c:&Connection,start:&str,end:&str)->Result<Vec<Task>,String>{let mut q=c.prepare("SELECT t.id,t.project_id,t.folder_id,t.name,p.name,COALESCE(f.color,p.color),f.name,EXISTS(SELECT 1 FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),COALESCE((SELECT source FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),'manual'),COALESCE((SELECT SUM((julianday(COALESCE(x.end,datetime('now','localtime')))-julianday(x.start))*86400) FROM entries x WHERE x.task_id=t.id AND x.start>=? AND x.start<?),0),CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN folders f ON f.id=t.folder_id ORDER BY p.name,f.name,t.name").map_err(|e|e.to_string())?;let rows=q.query_map(params![start,end],|r|{let s=r.get::<_,f64>(9)?.round() as i64;let rate=r.get::<_,f64>(10)?;Ok(Task{id:r.get(0)?,project_id:r.get(1)?,folder_id:r.get(2)?,name:r.get(3)?,project:r.get(4)?,color:r.get(5)?,folder:r.get(6)?,running:r.get(7)?,source:r.get(8)?,seconds:s,rate,amount:s as f64/3600.0*rate})}).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
-fn all_entries(c:&Connection,start:&str,end:&str)->Result<Vec<Entry>,String>{let mut q=c.prepare("SELECT e.id,t.id,t.name,p.name,COALESCE(f.color,p.color),f.name,e.start,e.end,CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END,e.source FROM entries e JOIN tasks t ON t.id=e.task_id JOIN projects p ON p.id=t.project_id LEFT JOIN folders f ON f.id=t.folder_id WHERE COALESCE(e.end,datetime('now','localtime'))>? AND e.start<? ORDER BY e.start DESC").map_err(|e|e.to_string())?;let rows=q.query_map(params![start,end],|r|{let s:String=r.get(6)?;let e:Option<String>=r.get(7)?;let rate:f64=r.get(8)?;let seconds=seconds(&s,e.as_deref());Ok(Entry{id:r.get(0)?,task_id:r.get(1)?,task:r.get(2)?,project:r.get(3)?,color:r.get(4)?,folder:r.get(5)?,start:s,end:e,seconds,rate,amount:seconds as f64/3600.0*rate,source:r.get(9)?})}).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
+fn all_tasks(c:&Connection)->Result<Vec<Task>,String>{let mut q=c.prepare("SELECT t.id,t.project_id,t.folder_id,t.name,p.name,COALESCE(f.color,p.color),f.name,EXISTS(SELECT 1 FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),COALESCE((SELECT source FROM entries x WHERE x.task_id=t.id AND x.end IS NULL),'manual'),0.0,CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN folders f ON f.id=t.folder_id ORDER BY p.name,f.name,t.name").map_err(|e|e.to_string())?;let rows=q.query_map([],|r|{let s=r.get::<_,f64>(9)?.round() as i64;let rate=r.get::<_,f64>(10)?;Ok(Task{id:r.get(0)?,project_id:r.get(1)?,folder_id:r.get(2)?,name:r.get(3)?,project:r.get(4)?,color:r.get(5)?,folder:r.get(6)?,running:r.get(7)?,source:r.get(8)?,seconds:s,rate,amount:s as f64/3600.0*rate})}).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
+fn all_entries(c:&Connection,start:&str,end:&str)->Result<Vec<Entry>,String>{let current=now();let mut q=c.prepare("SELECT e.id,t.id,t.name,p.name,COALESCE(f.color,p.color),f.name,e.start,e.end,CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END,e.source FROM entries e JOIN tasks t ON t.id=e.task_id JOIN projects p ON p.id=t.project_id LEFT JOIN folders f ON f.id=t.folder_id WHERE COALESCE(e.end,datetime('now','localtime'))>? AND e.start<? ORDER BY e.start DESC").map_err(|e|e.to_string())?;let rows=q.query_map(params![start,end],|r|{let s:String=r.get(6)?;let e:Option<String>=r.get(7)?;let rate:f64=r.get(8)?;let seconds=seconds(s.as_str().max(start),Some(e.as_deref().unwrap_or(&current).min(end)));Ok(Entry{id:r.get(0)?,task_id:r.get(1)?,task:r.get(2)?,project:r.get(3)?,color:r.get(4)?,folder:r.get(5)?,start:s,end:e,seconds,rate,amount:seconds as f64/3600.0*rate,source:r.get(9)?})}).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
 fn hierarchy(c:&Connection,tasks:&[Task])->Result<Vec<Project>,String>{let mut pq=c.prepare("SELECT id,name,color,rate,path FROM projects ORDER BY name COLLATE NOCASE").map_err(|e|e.to_string())?;let raw=pq.query_map([],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,f64>(3)?,r.get::<_,String>(4)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;let mut result=Vec::new();for(id,name,color,rate,path)in raw{let pt:Vec<Task>=tasks.iter().filter(|t|t.project_id==id).cloned().collect();let seconds=pt.iter().map(|t|t.seconds).sum::<i64>();let mut fq=c.prepare("SELECT id,name,color,rate,billable FROM folders WHERE project_id=? ORDER BY name COLLATE NOCASE").map_err(|e|e.to_string())?;let folders_raw=fq.query_map([id],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?,r.get::<_,Option<f64>>(3)?,r.get::<_,bool>(4)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;let folders=folders_raw.into_iter().map(|(fid,fnm,fc,fr,fb)|{let ft:Vec<Task>=pt.iter().filter(|t|t.folder_id==Some(fid)).cloned().collect();let s=ft.iter().map(|t|t.seconds).sum::<i64>();Folder{id:fid,project_id:id,name:fnm,color:fc,rate:fr,billable:fb,seconds:s,amount:ft.iter().map(|t|t.amount).sum(),tasks:ft}}).collect();result.push(Project{id,name,color,rate,path,seconds,amount:pt.iter().map(|t|t.amount).sum(),folders,tasks:pt.into_iter().filter(|t|t.folder_id.is_none()).collect()});}Ok(result)}
 fn usages(c:&Connection,start:&str,end:&str)->Result<Vec<Usage>,String>{let mut q=c.prepare("SELECT p.name,u.provider,u.model,SUM(u.input),SUM(u.output),SUM(u.cached) FROM usage u JOIN projects p ON p.id=u.project_id WHERE u.day>=substr(?,1,10) AND u.day<substr(?,1,10) GROUP BY p.id,u.provider,u.model ORDER BY p.name,u.provider,u.model").map_err(|e|e.to_string())?;let rows=q.query_map(params![start,end],|r|{let i=r.get(3)?;let o=r.get(4)?;let ca=r.get(5)?;Ok(Usage{project:r.get(0)?,provider:r.get(1)?,model:r.get(2)?,input:i,output:o,cached:ca,total:i+o+ca})}).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
-#[tauri::command] fn snapshot(start:Option<String>,end:Option<String>)->Result<Snapshot,String>{let(a,b)=range_or_default(start,end);let c=db()?;let tasks=all_tasks(&c,&a,&b)?;let entries=all_entries(&c,&a,&b)?;let running=entries.iter().find(|e|e.end.is_none()).cloned();let projects=hierarchy(&c,&tasks)?;let usage=usages(&c,&a,&b)?;let settings=read_settings(&c);Ok(Snapshot{projects,tasks,entries,usage,running,start:a,end:b,settings})}
+#[tauri::command]
+async fn snapshot(start:Option<String>,end:Option<String>)->Result<Snapshot,String>{
+    let (a,b)=range_or_default(start,end);
+    let mut c=db()?;
+    let tx=c.transaction().map_err(|e|e.to_string())?;
+    let mut tasks=all_tasks(&tx)?;
+    let entries=all_entries(&tx,&a,&b)?;
+    let mut totals=std::collections::HashMap::new();
+    for entry in &entries {
+        *totals.entry(entry.task_id).or_insert(0i64)+=entry.seconds;
+    }
+    for task in &mut tasks {
+        task.seconds=totals.get(&task.id).copied().unwrap_or_default();
+        task.amount=task.seconds as f64*task.rate/3600.0;
+    }
+    // The tray clock remains global even while browsing another period.
+    let running=if let Some(t)=tasks.iter().find(|t|t.running){
+        tx.query_row("SELECT id,start,source FROM entries WHERE end IS NULL",[],|r|{
+            let start:String=r.get(1)?;
+            let seconds=seconds(&start,None);
+            Ok(Entry{id:r.get(0)?,task_id:t.id,task:t.name.clone(),project:t.project.clone(),
+                folder:t.folder.clone(),color:t.color.clone(),start,end:None,seconds,
+                rate:t.rate,amount:seconds as f64*t.rate/3600.0,source:r.get(2)?})
+        }).optional().map_err(|e|e.to_string())?
+    }else{None};
+    let projects=hierarchy(&tx,&tasks)?;
+    let usage=usages(&tx,&a,&b)?;
+    let settings=read_settings(&tx);
+    Ok(Snapshot{projects,tasks,entries,usage,running,start:a,end:b,settings})
+}
 #[tauri::command] fn database_revision()->String{let path=db_path();let wal=PathBuf::from(format!("{}-wal",path.display()));[path,wal].iter().map(|p|std::fs::metadata(p).ok().map(|m|format!("{}:{}:{}",p.display(),m.len(),m.modified().ok().and_then(|t|t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d|d.as_nanos()).unwrap_or_default())).unwrap_or_default()).collect::<Vec<_>>().join("|")}
 
-#[tauri::command] fn save_project(id:Option<i64>,name:String,color:String,rate:f64,path:String)->Result<i64,String>{let n=name.trim();if n.is_empty(){return Err("Project name is required".into())}let c=db()?;if let Some(id)=id{c.execute("UPDATE projects SET name=?,color=?,rate=?,path=? WHERE id=?",params![n,color,rate.max(0.0),path,id]).map_err(|e|e.to_string())?;Ok(id)}else{c.execute("INSERT INTO projects(name,color,rate,path) VALUES(?,?,?,?)",params![n,color,rate.max(0.0),path]).map_err(|e|e.to_string())?;Ok(c.last_insert_rowid())}}
+#[tauri::command]
+fn save_project(id:Option<i64>,name:String,color:String,rate:f64,path:String)->Result<i64,String>{
+    let n=name.trim();
+    if n.is_empty(){return Err("Project name is required".into())}
+    let c=db()?;
+    let old:String=c.query_row("SELECT path FROM projects WHERE id=?",[id],|r|r.get(0)).optional().map_err(|e|e.to_string())?.unwrap_or_default();
+    let target=if let Some(id)=id {
+        c.execute("UPDATE projects SET name=?,color=?,rate=?,path=? WHERE id=?",params![n,color,rate.max(0.0),path,id]).map_err(|e|e.to_string())?;
+        id
+    }else{
+        c.execute("INSERT INTO projects(name,color,rate,path) VALUES(?,?,?,?)",params![n,color,rate.max(0.0),path]).map_err(|e|e.to_string())?;
+        c.last_insert_rowid()
+    };
+    if !path.is_empty() && normalize_path(&path)!=normalize_path(&old){
+        USAGE_SCAN_REQUESTED.store(true,Ordering::SeqCst);
+    }
+    Ok(target)
+}
 #[tauri::command] fn delete_project(id:i64)->Result<(),String>{db()?.execute("DELETE FROM projects WHERE id=?",[id]).map(|_|()).map_err(|e|e.to_string())}
 #[tauri::command] fn save_folder(id:Option<i64>,project_id:i64,name:String,color:Option<String>,rate:Option<f64>,billable:bool)->Result<i64,String>{let n=name.trim();if n.is_empty(){return Err("Folder name is required".into())}let c=db()?;if let Some(id)=id{c.execute("UPDATE folders SET project_id=?,name=?,color=?,rate=?,billable=? WHERE id=?",params![project_id,n,color,rate,billable,id]).map_err(|e|e.to_string())?;Ok(id)}else{c.execute("INSERT INTO folders(project_id,name,color,rate,billable) VALUES(?,?,?,?,?)",params![project_id,n,color,rate,billable]).map_err(|e|e.to_string())?;Ok(c.last_insert_rowid())}}
 #[tauri::command] fn delete_folder(id:i64)->Result<(),String>{db()?.execute("DELETE FROM folders WHERE id=?",[id]).map(|_|()).map_err(|e|e.to_string())}
@@ -77,10 +124,10 @@ fn usages(c:&Connection,start:&str,end:&str)->Result<Vec<Usage>,String>{let mut 
 #[tauri::command] fn save_setting(key:String,value:String)->Result<(),String>{let allowed=["theme","currency","language","idle_minutes","zoom","contrast","reduce_transparency"];let qa_allowed=cfg!(debug_assertions)&&key=="qa_dense_scroll_proof";if !allowed.contains(&key.as_str())&&!qa_allowed{return Err("Unknown setting".into())}db()?.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,value]).map(|_|()).map_err(|e|e.to_string())}
 #[tauri::command] fn export_csv(start:String,end:String)->Result<String,String>{let c=db()?;let entries=all_entries(&c,&start,&end)?;let currency=setting(&c,"currency","USD");let sep=if ["BRL","EUR","ARS","DE","FR"].contains(&currency.as_str()){";"}else{","};let mut out=vec![format!("Date{sep}Start time{sep}End time{sep}Project{sep}Folder{sep}Task{sep}Hours{sep}Amount ({currency})")];for e in entries{let vals=[e.start[..10].to_string(),e.start[11..].to_string(),e.end.as_deref().unwrap_or("").get(11..).unwrap_or("").to_string(),e.project,e.folder.unwrap_or_default(),e.task,format!("{:.2}",e.seconds as f64/3600.0),format!("{:.2}",e.amount)];out.push(vals.iter().map(|v|csv_field(v,sep)).collect::<Vec<_>>().join(sep));}Ok(out.join("\r\n")+"\r\n")}
 fn csv_field(v:&str,sep:&str)->String{let v=if v.chars().next().map(|x|"=+-@\t\r".contains(x)).unwrap_or(false){format!("'{v}")}else{v.to_owned()};if v.contains(sep)||v.contains('"')||v.contains('\n')||v.contains('\r'){format!("\"{}\"",v.replace('"',"\"\""))}else{v}}
-#[tauri::command] fn report(start:String,end:String)->Result<Snapshot,String>{snapshot(Some(start),Some(end))}
+#[tauri::command] async fn report(start:String,end:String)->Result<Snapshot,String>{snapshot(Some(start),Some(end)).await}
 #[tauri::command] fn import_timemator(path:String)->Result<usize,String>{import_timemator_db(&path)}
-#[tauri::command] fn agent_status()->bool{integrations::status()}
-#[tauri::command] fn agent_setup()->Result<String,String>{integrations::setup()}
+#[tauri::command] async fn agent_status()->Vec<&'static str>{integrations::status()}
+#[tauri::command] async fn agent_setup(agent:String)->Result<String,String>{integrations::setup(&agent)}
 fn import_timemator_db(path:&str)->Result<usize,String>{let src=Path::new(path);if !src.exists(){return Err(format!("Timemator database not found: {path}"))}let tmp=data_root().join("import-tmp");fs::create_dir_all(&tmp).map_err(|e|e.to_string())?;let dst=tmp.join("timemator.sqlite");for ext in ["","-wal","-shm"]{let from=PathBuf::from(format!("{path}{ext}"));let to=PathBuf::from(format!("{}{ext}",dst.display()));if from.exists(){fs::copy(from,to).map_err(|e|e.to_string())?;}}let source=Connection::open(&dst).map_err(|e|e.to_string())?;let mut stmt=source.prepare("WITH RECURSIVE up(task,node,parent) AS (SELECT Z_PK,Z_PK,ZPARENT FROM ZNODE UNION ALL SELECT up.task,n.Z_PK,n.ZPARENT FROM up JOIN ZNODE n ON n.Z_PK=up.parent) SELECT coalesce(root.ZNAME,''),coalesce(t.ZNAME,''),CASE WHEN t.ZPARENT<>root.Z_PK THEN parent.ZNAME END,s.ZBEGIN+978307200,s.ZEND+978307200,CASE WHEN root.ZHOURLYRATEISSET=1 THEN root.ZHOURLYRATE END FROM ZSESSION s JOIN ZNODE t ON t.Z_PK=s.ZTASK JOIN up ON up.task=t.Z_PK AND up.parent IS NULL JOIN ZNODE root ON root.Z_PK=up.node LEFT JOIN ZNODE parent ON parent.Z_PK=t.ZPARENT WHERE s.ZEND IS NOT NULL ORDER BY s.ZBEGIN").map_err(|e|format!("Unsupported Timemator database: {e}"))?;let rows=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?,r.get::<_,f64>(3)?,r.get::<_,f64>(4)?,r.get::<_,Option<f64>>(5)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;let mut c=db()?;let tx=c.transaction().map_err(|e|e.to_string())?;let mut added=0;for(project,task,folder,start,end,rate)in rows{let pid=insert_project(&tx,&project,rate.unwrap_or(0.0))?;let fid=if let Some(name)=folder{Some(insert_folder(&tx,pid,&name)?)}else{None};let tid=insert_task(&tx,pid,fid,&task)?;let a=Local.timestamp_opt(start as i64,0).single().map(|d|d.naive_local().format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();let b=Local.timestamp_opt(end as i64,0).single().map(|d|d.naive_local().format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM entries WHERE task_id=? AND abs((julianday(start)-julianday(?))*86400)<1)",params![tid,a],|r|r.get(0)).unwrap_or(false);if !exists&&b>a{tx.execute("INSERT INTO entries(task_id,start,end) VALUES(?,?,?)",params![tid,a,b]).map_err(|e|e.to_string())?;added+=1;}}tx.commit().map_err(|e|e.to_string())?;let _=fs::remove_dir_all(tmp);Ok(added)}
 fn insert_project(tx:&Transaction<'_>,name:&str,rate:f64)->Result<i64,String>{if let Some(id)=tx.query_row("SELECT id FROM projects WHERE name=? COLLATE NOCASE",[name],|r|r.get(0)).optional().map_err(|e|e.to_string())?{return Ok(id)}tx.execute("INSERT INTO projects(name,rate) VALUES(?,?)",params![name,rate]).map_err(|e|e.to_string())?;Ok(tx.last_insert_rowid())}
 fn insert_folder(tx:&Transaction<'_>,pid:i64,name:&str)->Result<i64,String>{if let Some(id)=tx.query_row("SELECT id FROM folders WHERE project_id=? AND name=? COLLATE NOCASE",params![pid,name],|r|r.get(0)).optional().map_err(|e|e.to_string())?{return Ok(id)}tx.execute("INSERT INTO folders(project_id,name) VALUES(?,?)",params![pid,name]).map_err(|e|e.to_string())?;Ok(tx.last_insert_rowid())}
@@ -89,19 +136,20 @@ fn insert_task(tx:&Transaction<'_>,pid:i64,fid:Option<i64>,name:&str)->Result<i6
 fn normalize_path(p:&str)->String{p.trim_end_matches(['\\','/']).replace('/',"\\").to_lowercase()}
 fn project_for_path(c:&Connection,path:&str)->Result<Option<(i64,String)>,String>{let cwd=normalize_path(path);let mut q=c.prepare("SELECT id,name,path FROM projects WHERE path<>''").map_err(|e|e.to_string())?;let rows=q.query_map([],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;Ok(rows.into_iter().filter(|(_,_,p)|{let root=normalize_path(p);cwd==root||cwd.starts_with(&(root+"\\"))}).max_by_key(|(_,_,p)|normalize_path(p).len()).map(|(i,n,_)|(i,n)))}
 #[tauri::command] fn heartbeat(cwd:&str)->Result<(),String>{let c=db()?;let(pid,_)=project_for_path(&c,cwd)?.ok_or_else(||format!("No TimeCounter project is linked to {cwd}"))?;let current=c.query_row("SELECT e.id,t.project_id,e.source FROM entries e JOIN tasks t ON t.id=e.task_id WHERE e.end IS NULL",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?))).optional().map_err(|e|e.to_string())?;let stamp=now();if let Some((entry,project,source))=current{if source=="manual"&&project!=pid{return Ok(())}if project==pid&&source=="claude"{c.execute("UPDATE entries SET last_activity=? WHERE id=?",params![stamp,entry]).map_err(|e|e.to_string())?;return Ok(())}c.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL",[&stamp]).map_err(|e|e.to_string())?;}let tid=c.query_row("SELECT t.id FROM tasks t WHERE t.project_id=? ORDER BY (SELECT MAX(start) FROM entries e WHERE e.task_id=t.id) DESC LIMIT 1",[pid],|r|r.get::<_,i64>(0)).optional().map_err(|e|e.to_string())?.unwrap_or_else(||{c.execute("INSERT INTO tasks(project_id,name) VALUES(?,'General')",[pid]).ok();c.last_insert_rowid()});c.execute("INSERT INTO entries(task_id,start,source,last_activity) VALUES(?,?,'claude',?)",params![tid,stamp,stamp]).map_err(|e|e.to_string())?;Ok(())}
-fn idle_worker(){std::thread::spawn(||loop{std::thread::sleep(StdDuration::from_secs(15));let Ok(c)=db()else{continue};let limit=setting(&c,"idle_minutes","10").parse::<i64>().unwrap_or(10).clamp(1,240);let r=c.query_row("SELECT id,start,last_activity FROM entries WHERE end IS NULL AND source='claude'",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?))).optional().ok().flatten();if let Some((id,start,last))=r{if let Some(last)=last{if let Some(when)=dt(&last){if Local::now().naive_local()-when>Duration::minutes(limit){if last<=start{let _=c.execute("DELETE FROM entries WHERE id=?",[id]);}else{let _=c.execute("UPDATE entries SET end=? WHERE id=?",params![last,id]);}}}}}});}
+fn idle_worker(){std::thread::spawn(||loop{std::thread::sleep(StdDuration::from_secs(15));let Ok(c)=db()else{continue};let limit=setting(&c,"idle_minutes","10").parse::<i64>().unwrap_or(10).clamp(1,240);let r=c.query_row("SELECT id,start,last_activity FROM entries WHERE end IS NULL AND source IN ('claude','codex','opencode')",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?))).optional().ok().flatten();if let Some((id,start,last))=r{if let Some(last)=last{if let Some(when)=dt(&last){if Local::now().naive_local()-when>Duration::minutes(limit){if last<=start{let _=c.execute("DELETE FROM entries WHERE id=? AND end IS NULL AND last_activity=?",params![id,last]);}else{let _=c.execute("UPDATE entries SET end=? WHERE id=? AND end IS NULL AND last_activity=?",params![last,id,last]);}}}}}});}
 
 fn file_signature(path:&Path,size:u64)->String{let Ok(mut f)=File::open(path)else{return String::new()};let mut buf=[0u8;256];let want=size.min(buf.len() as u64) as usize;let Ok(n)=f.read(&mut buf[..want])else{return String::new()};let mut h=DefaultHasher::new();buf[..n].hash(&mut h);format!("{:016x}",h.finish())}
 fn project_paths(c:&Connection)->Result<Vec<(String,i64)>,String>{let mut q=c.prepare("SELECT id,path FROM projects WHERE path<>''").map_err(|e|e.to_string())?;let rows=q.query_map([],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?))).map_err(|e|e.to_string())?;Ok(rows.filter_map(|r|r.ok()).map(|(id,p)|(normalize_path(&p),id)).collect())}
-fn match_project(paths:&[(String,i64)],cwd:&str)->Option<i64>{let n=normalize_path(cwd);paths.iter().filter(|(root,_)|{n==*root||n.starts_with(&(root.clone()+"\\"))}).max_by_key(|(root,_)|root.len()).map(|(_,id)|*id)}
+fn match_project(paths:&[(String,i64)],cwd:&str)->Option<i64>{let n=normalize_path(cwd);paths.iter().filter(|(root,_)|{n==*root||n.strip_prefix(root).is_some_and(|s|s.starts_with('\\'))}).max_by_key(|(root,_)|root.len()).map(|(_,id)|*id)}
 fn usage_scan_pass(app:&tauri::AppHandle)->Result<(bool,usize),String>{if USAGE_SCAN_RUNNING.swap(true,Ordering::SeqCst){return Ok((false,0))}let result=usage_scan_pass_inner(app);USAGE_SCAN_RUNNING.store(false,Ordering::SeqCst);result}
 fn usage_scan_pass_inner(app:&tauri::AppHandle)->Result<(bool,usize),String>{
- let home=std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
- let roots=[("Claude Code",home.join(".claude").join("projects")),("Codex",home.join(".codex").join("sessions"))];
+ let mut c=db()?;let paths=project_paths(&c)?;
+ if paths.is_empty(){return Ok((false,0))}
+ let roots=[("Claude Code",integrations::agent_dir("claude")?.join("projects")),("Codex",integrations::agent_dir("codex")?.join("sessions"))];
  let mut files=Vec::new();for(provider,root)in roots{if let Ok(walk)=walkdir(&root){for p in walk{files.push((provider,p));}}}
- let mut c=db()?;let paths=project_paths(&c).unwrap_or_default();
+
  let budget:u64=32*1024*1024;
- let per_file:u64=16*1024*1024;let mut spent=0u64;let mut inserted=0usize;let mut more=false;
+ let per_file:u64=4*1024*1024;let mut spent=0u64;let (mut inserted,mut more)=opencode::scan(&mut c,&paths).unwrap_or((0,false));
  for(provider,path)in files{if spent>=budget{more=true;break}if let Ok((n,complete))=scan_usage_file(&mut c,provider,&path,&paths,&mut spent,per_file){inserted+=n;if !complete{more=true}}}
  if inserted>0{let _=app.emit("usage-updated",inserted);}
  Ok((more,inserted))
@@ -126,32 +174,34 @@ fn scan_usage_file(c:&mut Connection,provider:&str,path:&Path,projects:&[(String
  let limit=(size-offset).min(per_file);
  let mut file=File::open(path).map_err(|e|e.to_string())?;file.seek(SeekFrom::Start(offset)).map_err(|e|e.to_string())?;let mut data=Vec::with_capacity(limit as usize);file.take(limit).read_to_end(&mut data).map_err(|e|e.to_string())?;
  if data.is_empty(){return Ok((0,false))}
- let at_eof=offset+data.len() as u64>=size;let end=if at_eof{data.len()}else{match data.iter().rposition(|b|*b==b'\n'){Some(i)=>i+1,None=>{*spent+=data.len() as u64;return Ok((0,false))}}};
+ let at_eof=offset+data.len() as u64>=size;let end=match data.iter().rposition(|b|*b==b'\n'){Some(i)=>i+1,None if at_eof && serde_json::from_slice::<serde_json::Value>(&data).is_err()=>return Ok((0,true)),None=>data.len()};
  if end==0{return Ok((0,true))}
- let mut pending:Vec<(String,i64,String,i64,i64,i64,String)>=Vec::new();
+ let mut pending:Vec<(String,i64,String,i64,i64,i64,String,String)>=Vec::new();
  for line in data[..end].split(|b|*b==b'\n').filter(|l|!l.is_empty()){
   let Ok(v)=serde_json::from_slice::<serde_json::Value>(line)else{continue};
+  let day=||v["timestamp"].as_str().and_then(|d|chrono::DateTime::parse_from_rfc3339(d).ok()).map(|d|d.with_timezone(&Local).date_naive()).unwrap_or_else(||Local::now().date_naive()).to_string();
   if provider=="Claude Code"{
    if v["type"]!="assistant"{continue}
    let id=v["message"]["id"].as_str().unwrap_or("");if id.is_empty(){continue}
    let cwd=v["cwd"].as_str().unwrap_or("");let Some(pid)=match_project(projects,cwd)else{continue};
    let model=v["message"]["model"].as_str().unwrap_or("");let usage=&v["message"]["usage"];
    let input=usage["input_tokens"].as_i64().unwrap_or(0);let output=usage["output_tokens"].as_i64().unwrap_or(0);let cached=usage["cache_creation_input_tokens"].as_i64().unwrap_or(0)+usage["cache_read_input_tokens"].as_i64().unwrap_or(0);
-   pending.push((id.to_string(),pid,model.to_string(),input,output,cached,cwd.to_string()));
+   pending.push((id.to_string(),pid,model.to_string(),input,output,cached,cwd.to_string(),day()));
   }else{
    let payload=&v["payload"];if let Some(x)=payload["cwd"].as_str(){next["cwd"]=x.into()}if let Some(x)=payload["model"].as_str(){next["model"]=x.into()}
    if payload["type"]!="token_count"{continue}
    let cwd=next["cwd"].as_str().unwrap_or("").to_string();let Some(pid)=match_project(projects,&cwd)else{continue};
    let model=next["model"].as_str().unwrap_or("").to_string();let usage=&payload["info"]["total_token_usage"];
+   if !usage.is_object(){continue}
    let total=[usage["input_tokens"].as_i64().unwrap_or(0),usage["output_tokens"].as_i64().unwrap_or(0),usage["cached_input_tokens"].as_i64().unwrap_or(0)];
    let before=next["totals"].as_array().map(|x|[x[0].as_i64().unwrap_or(0),x[1].as_i64().unwrap_or(0),x[2].as_i64().unwrap_or(0)]).unwrap_or([0,0,0]);
    let total=[total[0]-total[2],total[1],total[2]];next["totals"]=serde_json::json!(total);
    let delta=[total[0]-before[0],total[1]-before[1],total[2]-before[2]];
-   if delta.iter().all(|x|*x>=0)&&delta.iter().any(|x|*x>0){pending.push((String::new(),pid,model,delta[0],delta[1],delta[2],cwd));}
+   if delta.iter().all(|x|*x>=0)&&delta.iter().any(|x|*x>0){pending.push((format!("codex:{key}:{total:?}"),pid,model,delta[0],delta[1],delta[2],cwd,day()));}
   }
  }
- let tx=c.transaction().map_err(|e|e.to_string())?;let mut added=0usize;let day=Local::now().format("%Y-%m-%d").to_string();
- for(id,pid,model,input,output,cached,cwd)in pending{
+ let tx=c.transaction().map_err(|e|e.to_string())?;let mut added=0usize;
+ for(id,pid,model,input,output,cached,cwd,day)in pending{
   if !id.is_empty(){let fresh=tx.execute("INSERT OR IGNORE INTO usage_seen(message_id,seen_at) VALUES(?,?)",params![id,now()]).map_err(|e|e.to_string())?;if fresh==0{continue}}
   tx.execute("INSERT INTO usage(project_id,provider,model,day,input,output,cached,folder) VALUES(?,?,?,?,?,?,?,?)",params![pid,provider,model,day,input,output,cached,cwd]).map_err(|e|e.to_string())?;added+=1;
  }
@@ -159,7 +209,7 @@ fn scan_usage_file(c:&mut Connection,provider:&str,path:&Path,projects:&[(String
  tx.execute("INSERT INTO usage_scan(path,offset,state) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET offset=excluded.offset,state=excluded.state",params![key,(offset+end as u64) as i64,serde_json::to_string(&next).unwrap_or_else(|_|"{}".into())]).map_err(|e|e.to_string())?;
  tx.commit().map_err(|e|e.to_string())?;*spent+=end as u64;Ok((added,offset+end as u64>=size))
 }
-fn walkdir(root:&Path)->Result<Vec<PathBuf>,String>{let mut files=Vec::new();let mut todo=vec![root.to_path_buf()];while let Some(dir)=todo.pop(){let Ok(entries)=fs::read_dir(dir)else{continue};for e in entries.flatten(){let p=e.path();if p.is_dir(){todo.push(p)}else if p.extension().is_some_and(|x|x=="jsonl"){files.push(p)}}}Ok(files)}
+fn walkdir(root:&Path)->Result<Vec<PathBuf>,String>{let mut files=Vec::new();let mut todo=vec![root.to_path_buf()];while let Some(dir)=todo.pop(){let Ok(entries)=fs::read_dir(dir)else{continue};for e in entries.flatten(){let p=e.path();if e.file_type().is_ok_and(|ft|ft.is_dir()){todo.push(p)}else if p.extension().is_some_and(|x|x=="jsonl"){files.push(p)}}}Ok(files)}
 
 fn show_panel(app:&tauri::AppHandle){USAGE_SCAN_REQUESTED.store(true,Ordering::SeqCst);show_panel_route(app,None)}
 fn window_background()->tauri::window::Color{let dark=db().ok().and_then(|c|c.query_row("SELECT value FROM settings WHERE key='theme'",[],|r|r.get::<_,String>(0)).ok()).map(|t|t=="dark").unwrap_or(false);if dark{tauri::window::Color(32,33,32,255)}else{tauri::window::Color(247,247,246,255)}}
@@ -251,6 +301,3 @@ fn main(){
  application.run(|_,event|if let RunEvent::ExitRequested{api,..}=event{if !EXIT_FROM_TRAY.load(Ordering::SeqCst){api.prevent_exit();}});
  #[cfg(windows)]unsafe{CloseHandle(open_event);CloseHandle(mutex);}
 }
-
-
-

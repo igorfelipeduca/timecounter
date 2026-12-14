@@ -1,22 +1,89 @@
 # TimeCounter for Windows
 
-The Windows app uses Rust, Tauri 2, Svelte/TypeScript, Vite and SQLite. Data lives in `%APPDATA%\TimeCounter\timecounter.sqlite3`.
+Track time from the system tray on **Windows 10 or 11 (x64)**. The app uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download).
 
-## Build
+## Run the portable app
 
-You need Windows 10 or 11 (x64) with the WebView2 Runtime, Rust with the MSVC toolchain, Node.js, and the Visual Studio C++ build tools.
+This fork has not published a Windows release yet. If you have `TimeCounter-portable.zip`, extract it into a folder you want to keep and open **`TimeCounter.exe`**. You can skip the developer instructions below.
+
+| File | What it does |
+|---|---|
+| `TimeCounter.exe` | Opens the desktop app and adds the timer to the system tray. |
+| `TimeCounterCLI.exe` | Lets you use the command line, connect agents and run the MCP server. Keep it beside the app. |
+
+Click the tray icon to search tasks, restart a timer or see your totals. Closing the window keeps the timer running. Choose **Quit** from the tray menu to exit.
+
+- **Space** starts the selected task or pauses the running timer.
+- **Ctrl+=** and **Ctrl+-** change the text size. **Ctrl+0** resets it.
+- **Settings** lets you choose a language, currency and theme.
+
+Your data lives in `%APPDATA%\TimeCounter\timecounter.sqlite3`. To update, quit TimeCounter and replace both executables in the same folder.
+
+## AI agents
+
+Edit a project and choose its folder. TimeCounter reads usage locally for that folder and its subfolders. It uses Claude Code and Codex session logs and opens the OpenCode database in read-only mode. Reports group usage by project, agent and model.
+
+For timer controls, open **Settings › AI Agents** and choose **Connect** beside an agent. Restart the agent, then approve the hooks you want to run. You can also run the matching command in PowerShell from the extracted folder.
+
+| Agent | Command | Timer controls |
+|---|---|---|
+| Claude Code | `.\TimeCounterCLI.exe setup claude` | Prompt and tool hooks, Stop hook and MCP |
+| Codex | `.\TimeCounterCLI.exe setup codex` | Prompt and tool hooks, Stop hook and MCP |
+| OpenCode | `.\TimeCounterCLI.exe setup opencode` | On request through the TimeCounter skill or MCP |
+
+Run `.\TimeCounterCLI.exe agents` to list configured agents. This checks the files on disk. To test the live connection, ask the agent to show the running timer. Reconfigure after moving the executables.
+
+### What setup changes
+
+Paths below are relative to your user profile. Setup keeps a `.timecounter-backup` copy of each original file it changes.
+
+- **Claude Code** uses `.claude/settings.json` for hooks and `.claude.json` for MCP. The original `setup` command still selects Claude Code.
+- **Codex** uses `.codex/hooks.json` and `.codex/config.toml`. Check the server with `codex mcp get timecounter`. Custom `CODEX_HOME` locations are supported.
+- **OpenCode** uses `.config/opencode/opencode.json` and `.config/opencode/skills/timecounter/SKILL.md`. Setup targets the OpenCode 2 MCP format by default and preserves existing legacy server maps. Usage comes from `.local/share/opencode/opencode.db`. Check the server with `opencode mcp list`. If it is missing, use the TimeCounter skill with shell access. OpenCode does not start a timer automatically.
+
+### MCP tools
+
+The server starts with `TimeCounterCLI.exe mcp <agent>` (claude, codex or opencode) and communicates over standard input and output.
+
+| Tool | What it does |
+|---|---|
+| `timer_status` | Show the running task. |
+| `list_projects` | List projects and tasks. |
+| `start_task` | Start a task with a task name and an existing project name. |
+| `stop_timer` | Stop the timer owned by that agent. |
+| `report_usage` | Show recorded token totals by provider and model. |
+
+## Command line
+
+From the extracted folder, try a short session in PowerShell.
 
 ```powershell
-npm install
+.\TimeCounterCLI.exe project add "Studio"
+.\TimeCounterCLI.exe start "Design review" -p "Studio"
+.\TimeCounterCLI.exe status
+.\TimeCounterCLI.exe stop
+```
+
+Use `projects` to list projects, `usage` to view token totals and `import-timemator "C:\path\to\database.sqlite"` to import completed entries.
+
+For OpenCode or another agent with shell access, use the full path so the command works from the project directory. For example, if you extracted the ZIP to `C:\Tools\TimeCounter`, the agent can check the timer with this PowerShell command.
+
+```powershell
+& "C:\Tools\TimeCounter\TimeCounterCLI.exe" status
+```
+
+## Build from source
+
+**For developers only.** Install Node.js with npm, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and WebView2. From a checkout of the [`windows` branch](https://github.com/leobrqz/timecounter/tree/windows), run these commands in PowerShell at the repository root.
+
+```powershell
+cd windows
+npm ci
 npm run build
-cargo build --release --bins
+cargo build --release --locked --bins
 .\scripts\package-portable.ps1
 ```
 
-The script writes `release\TimeCounter-portable.zip`, with `TimeCounter.exe` and `TimeCounterCLI.exe` at its root. Extract the ZIP and run `TimeCounter.exe`.
+The packaging script writes `windows\release\TimeCounter-portable.zip` relative to the repository root. To run the local build directly, open `windows\target\release\TimeCounter.exe`.
 
-## Use
-
-The timer lives in the notification area, and closing the panel keeps it running; **Quit** in the tray menu exits the app. **Ctrl+=** and **Ctrl+-** zoom between 80% and 150%, **Ctrl+0** resets it, and **Space** starts the selected task or pauses the running one. Theme, language, currency, idle time and contrast are in **Settings**.
-
-See the [root README](../README.md#windows) for the command line and agent setup.
+See the [project README](../README.md) for the macOS version and the [Windows architecture notes](../docs/windows.md) for implementation details.

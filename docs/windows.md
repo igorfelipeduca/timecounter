@@ -15,7 +15,8 @@ The Windows work lives on the `windows` branch under `windows/`, leaving the Swi
 - Svelte, TypeScript, CSS and the Windows WebView2 render the interface. The distribution needs no C#, .NET, Electron or development server.
 - SQLite stores projects, folders, tasks, entries, settings and AI usage locally. Reopening the panel restores the state, and history persists between runs.
 - AI usage is imported in the background. The importer remembers the last byte read from every Claude Code and Codex session file, reads only newly appended lines in bounded batches, and ignores duplicate message IDs. Truncated or rotated files are detected and restarted safely, so launching the app does not scan the entire history again.
-- The main window uses a custom integrated title bar instead of the native frame: one icon and name on the left, vector minimize, maximize/restore and close buttons on the right, and light and dark colours. The bar is a drag region, double-click maximizes or restores, and the window keeps edge resizing and Windows Snap. Closing it releases the WebView and keeps the timer in the notification area. The tray popover keeps its compact borderless presentation.
+- OpenCode usage is read from its local SQLite database in batches. Only linked projects contribute to usage totals. See [agent setup](../windows/README.md#ai-agents) for individual controls.
+- The integrated title bar has one icon and name on the left, vector minimize, maximize/restore and close buttons on the right, and light and dark colours. The bar is a drag region, double-click maximizes or restores, and the window keeps edge resizing and Windows Snap. Closing it releases the WebView and keeps the timer in the notification area. The tray popover keeps its compact borderless presentation.
 
 ## Experience
 

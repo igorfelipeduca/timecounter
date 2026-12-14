@@ -52,3 +52,61 @@ html[data-theme=dark] .timeline-day.today header{color:#fff;background:var(--blu
 
 /* Tracking virtualizes fixed-height entry rows while retaining day totals and scroll geometry. */
 .day-card{position:relative}.entry-row{position:absolute;left:12px;right:12px;height:58px;min-height:58px;box-sizing:border-box}
+
+/* Keep the native title bar and the workspace visually continuous. */
+.win-titlebar{background:var(--surface);border-color:var(--hairline)}
+.win-brand{font-size:12px;font-weight:600}
+.win-btn svg{width:14px;height:14px}
+.tree-project>summary,.tree-folder>summary,.task-name,.entry-info b,.entry-amount,.entry-row>time,.day-heading{font-size:max(12px,1rem)}
+.task-name{font-weight:450}
+.tree-project>summary>b{font-weight:650}
+.tree-project>summary>time,.tree-folder>summary>time,.task-time{font-size:max(11px,.91rem)}
+.task-row.selected{background:var(--selected)}
+.task-row .task-color{display:none}
+.entry-row{grid-template-columns:58px 3px minmax(70px,1fr) max-content 68px 18px}
+.entry-times{grid-column:1;grid-row:1}
+.entry-stripe{grid-column:2;grid-row:1;height:36px;border-radius:1px}
+.entry-times b,.entry-times small{font-size:max(10px,.82rem)}
+.entry-info small{text-transform:uppercase;letter-spacing:.035em;font-size:max(10px,.77rem);font-weight:600}
+.entry-info b{font-weight:450}
+.entry-amount{color:inherit}
+.entry-times b.active-time,.entry-row>time.active-time{color:var(--blue)!important}
+.empty-entries{gap:14px;text-align:center}
+.empty-entries b{color:var(--text)}
+.agent-row,.usage-details>div{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.agent-row>div,.usage-details span{flex:1;min-width:0;overflow-wrap:anywhere}
+.agent-row small{display:block;margin-top:3px;color:var(--muted)}
+.agent-row button{min-width:102px}
+.agent-ok{color:var(--blue);font-size:.95rem}
+.usage-details summary{padding:10px 0;cursor:pointer;font-weight:600}
+.usage-details strong{font-variant-numeric:tabular-nums}
+.daily-record{content-visibility:auto;contain-intrinsic-size:auto 48px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){
+ .row-menu:not([open])>summary,.task-row:not(.current) .play{opacity:0}
+ :is(.task-row,.entry-row,summary):is(:hover,:focus-within) .row-menu>summary,.task-row:not(.current):is(:hover,:focus-within) .play{opacity:1}
+}
+@media (prefers-reduced-motion:no-preference){
+ .row-menu>summary,.task-row .play,.task-row,.side-nav button,.win-btn,.agent-row button{transition:background-color .12s,opacity .12s,color .12s}
+}
+@media print{.daily-record{content-visibility:visible}}
+
+.temporal-chart{height:246px}
+.chart-days,.chart-axis{top:22px;width:auto}
+.chart-day .stack{width:min(64px,74%)}
+.chart-day .stack i:last-child{border-radius:3px 3px 0 0}
+.temporal-chart.compact .day-total,.temporal-chart.compact .chart-date-axis small:has(+ b:not(:empty)){display:none}
+.temporal-chart.compact :is(.chart-days,.chart-date-axis){gap:2px}
+.chart-date-axis small{text-transform:uppercase;font-weight:600}
+.report-controls{flex-wrap:wrap}
+.usage-card h2{display:flex;justify-content:space-between;align-items:center}
+.usage-card h2 span{font-size:12px;font-weight:500;color:var(--muted)}
+.usage-row{grid-template-columns:minmax(0,1fr) 20% 78px;min-height:42px;font-size:12px;border-top:1px solid var(--line)}
+.usage-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.usage-row>span:nth-child(2){grid-column:3;text-align:right;color:inherit;font-weight:650;font-variant-numeric:tabular-nums}
+.usage-row>i{position:static;grid-area:1/2;justify-self:end;height:5px;border-radius:6px;background:#79b8ff}
+html[data-theme=dark] .side-nav :is(nav button,.settings-nav).active,html[data-theme=dark] .task-row.selected{background:#404343;color:#fff}
+html[data-theme=dark] .agent-row .primary{color:#102539}
+.timeline-track .timeline-block{display:flex;align-items:flex-start;flex-direction:column;padding:4px 6px}
+.timeline-track .timeline-block :is(b,small){max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.timeline-track .timeline-block small{display:block;text-transform:uppercase;font-size:9px}

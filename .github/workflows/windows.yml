@@ -1,0 +1,46 @@
+name: Windows
+
+on:
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  push:
+    tags: ['windows-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: cargo test --locked
+      - run: cargo build --release --locked --bins
+      - run: ./scripts/package-portable.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimeCounter-portable
+          path: windows/release/TimeCounter-portable.zip
+      # Windows releases never become "latest", so the macOS download link keeps pointing at the DMG.
+      - if: startsWith(github.ref, 'refs/tags/windows-v')
+        run: gh release create "$env:GITHUB_REF_NAME" release/TimeCounter-portable.zip --title "TimeCounter for Windows $($env:GITHUB_REF_NAME -replace '^windows-v','')" --generate-notes --latest=false
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}

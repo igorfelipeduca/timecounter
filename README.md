@@ -14,6 +14,8 @@
   ·
   macOS 26 or later
   ·
+  <a href="#windows">Windows 10 and 11</a>
+  ·
   Free and open source (MIT)
 </p>
 
@@ -62,6 +64,22 @@
 3. Open TimeCounter. The clock shows up in the menu bar.
 
 The app is signed and notarized by Apple, so it opens without warnings.
+
+## Windows
+
+A Windows version lives in [`windows/`](windows/). It runs from the system tray on Windows 10 and 11 (x64) with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), and keeps its own data, apart from the Mac app.
+
+<p align="center">
+  <img src="docs/screenshots/tracking-windows.png" alt="Windows tracking window with projects, folders, tasks and the day's entries">
+</p>
+
+1. Download [`TimeCounter-portable.zip`](https://github.com/igorfelipeduca/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip).
+2. Right-click it, choose **Extract All** and keep `TimeCounter.exe` and `TimeCounterCLI.exe` in the same folder.
+3. Open `TimeCounter.exe`. The timer shows up in the system tray.
+
+The executables aren't signed, so the first time Windows shows "Windows protected your PC": click **More info › Run anyway**.
+
+The Windows version runs one timer at a time, and its command line doesn't have `entries`, `edit`, `add` or `delete` yet. Claude Code, Codex and OpenCode connect from **Settings › AI Agents**. The [Windows guide](windows/README.md) covers the agents, the command line and building from source.
 
 ## Connect it to your AI agents
 

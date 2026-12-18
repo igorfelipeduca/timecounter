@@ -53,27 +53,56 @@ struct TimerStoreTests {
         #expect(store.project(forFolder: "/tmp/tc-tests/pinecrest-old") == nil)
     }
 
-    @Test func onlyOneTimerRunsAndNamedTasksAreReused() {
+    @Test func oneTimerPerSessionAndNamedTasksAreReused() {
         let first = store.start(task: "PIN-214", in: pinecrest, source: .manual, at: t0)
         let second = store.start(task: "pin-214", in: pinecrest, source: .claude, at: t0 + 60)
         #expect(first.end == t0 + 60)
         #expect(second.task === first.task)
         #expect(store.running === second)
+
+        let parallel = store.start(task: "PIN-300", in: pinecrest, source: .claude, at: t0 + 120, session: "a")
+        #expect(second.end == nil)
+        #expect(store.runningEntries.map(\.task?.name) == [parallel.task?.name, "PIN-214"])
     }
 
-    @Test func heartbeatStartsContinuesAndKeepsManualTimersOfOtherProjects() {
-        store.start(task: "Reunião", in: Project(name: "Outro"), source: .manual, at: t0)
-        store.heartbeat(cwd: "/tmp/tc-tests/pinecrest/src", at: t0 + 60)
-        #expect(store.running?.task?.name == "Reunião")
+    @Test func sessionsCountBesideEachOtherAndBesideTheUsersTimer() throws {
+        let meeting = store.start(task: "Reunião", in: Project(name: "Outro"), source: .manual, at: t0)
+        store.heartbeat(cwd: "/tmp/tc-tests/pinecrest/src", session: "a", at: t0 + 60)
+        let a = try #require(store.running(for: "a"))
+        #expect(a.task?.project === pinecrest)
+        #expect(a.task?.name == "General")
+        #expect(a.source == .claude)
+        #expect(meeting.end == nil)
 
-        store.stop(at: t0 + 120)
-        store.heartbeat(cwd: "/tmp/tc-tests/pinecrest/src", at: t0 + 180)
-        #expect(store.running?.task?.project === pinecrest)
-        #expect(store.running?.task?.name == "General")
-        #expect(store.running?.source == .claude)
+        let b1 = store.start(task: "PIN-300", in: pinecrest, source: .claude, at: t0 + 120, session: "b")
+        store.start(task: "PIN-301", in: pinecrest, source: .claude, at: t0 + 180, session: "b")
+        #expect(b1.end == t0 + 180)
+        #expect(store.runningEntries.count == 3)
 
-        store.heartbeat(cwd: "/tmp/tc-tests/pinecrest", at: t0 + 240)
-        #expect(store.running?.lastActivity == t0 + 240)
+        store.heartbeat(cwd: "/tmp/tc-tests/pinecrest", session: "a", at: t0 + 240)
+        #expect(a.lastActivity == t0 + 240)
+        let status = store.status(for: "a").message.split(separator: "\n")
+        #expect(status.first?.hasPrefix("Counting General (Pinecrest)") == true)
+        #expect(status.contains { $0.hasPrefix("Also counting Reunião (Outro)") && $0.hasSuffix("started by the user") })
+
+        store.pauseIfIdle(at: t0 + 180 + 11 * 60)
+        #expect(store.running(for: "b") == nil)
+        #expect(a.end == nil)
+        #expect(meeting.end == nil)
+    }
+
+    @Test func hooksJoinTheUsersTimerOnTheSameProjectAndResumeTheirOwnTask() {
+        let manual = store.start(task: "PIN-214", in: pinecrest, source: .manual, at: t0)
+        store.heartbeat(cwd: "/tmp/tc-tests/pinecrest", session: "a", at: t0 + 60)
+        #expect(store.runningEntries.count == 1)
+        store.stop(manual, at: t0 + 120)
+
+        let own = store.start(task: "PIN-300", in: pinecrest, source: .claude, at: t0 + 180, session: "a")
+        store.start(task: "PIN-400", in: pinecrest, source: .claude, at: t0 + 200, session: "b")
+        store.stop(own, at: t0 + 240)
+        store.heartbeat(cwd: "/tmp/tc-tests/unlinked", session: "a", at: t0 + 300)
+        #expect(store.running(for: "a")?.task === own.task)
+        #expect(store.runningEntries.count == 2)
     }
 
     @Test func idleClaudeTimerEndsAtLastActivity() {
@@ -93,6 +122,65 @@ struct TimerStoreTests {
         let entry = store.start(task: "PIN-214", in: pinecrest, source: .manual, at: t0)
         store.pauseIfIdle(at: t0 + 3600)
         #expect(entry.end == nil)
+    }
+
+    @Test func stopOnlyEndsTheCallersOwnTimer() {
+        let start = Request(command: .start, task: "PIN-214", cwd: "/tmp/tc-tests/pinecrest", source: "claude", session: "a")
+        #expect(store.handle(start).ok)
+        #expect(store.handle(Request(command: .stop, session: "b")).message.contains("another timer keeps running"))
+        #expect(store.handle(Request(command: .stop)).message.hasPrefix("You had no timer"))
+        #expect(store.running?.session == "a")
+
+        store.handle(Request(command: .stop, session: "a"))
+        #expect(store.running == nil)
+    }
+
+    @Test func sessionHeartbeatKeepsItsTimerAliveOutsideTheProjectFolder() {
+        let visor = Project(name: "Visor")
+        store.context.insert(visor)
+        let entry = store.start(task: "Watch app", in: visor, source: .claude, at: t0, session: "a")
+        store.heartbeat(cwd: "/tmp/tc-tests/unlinked", session: "b", at: t0 + 300)
+        #expect(entry.lastActivity == t0)
+        store.heartbeat(cwd: "/tmp/tc-tests/unlinked", session: "a", at: t0 + 600)
+        #expect(entry.lastActivity == t0 + 600)
+        store.pauseIfIdle(at: t0 + 600 + 11 * 60)
+        #expect(entry.end == t0 + 600)
+    }
+
+    @Test func entriesAreListedEditedAddedAndDeletedByNumber() throws {
+        let entry = store.start(task: "PIN-214", in: pinecrest, source: .claude, at: t0)
+        store.stop(at: t0 + 600)
+        let id = try #require(TimerStore.number(of: entry))
+        #expect(store.entry(number: id) === entry)
+        #expect(store.handle(Request(command: .entries)).message.contains("#\(id)  "))
+
+        let later = (t0 + 1800).ISO8601Format()
+        let edited = store.handle(Request(command: .edit, task: "PIN-215", id: id, end: later))
+        #expect(edited.ok)
+        #expect(entry.end == t0 + 1800)
+        #expect(entry.task?.name == "PIN-215")
+        #expect(entry.task?.project === pinecrest)
+
+        #expect(!store.handle(Request(command: .edit, id: id, end: (t0 - 60).ISO8601Format())).ok)
+        #expect(!store.handle(Request(command: .edit, project: "Nope", id: id)).ok)
+        #expect(entry.end == t0 + 1800)
+
+        let added = store.handle(Request(command: .add, task: "Reunião", project: "Pinecrest", start: (t0 + 3600).ISO8601Format(), end: (t0 + 5400).ISO8601Format()))
+        #expect(added.ok)
+        #expect(pinecrest.taskList.first { $0.name == "Reunião" }?.entryList.first?.source == .manual)
+
+        #expect(store.handle(Request(command: .delete, id: id)).ok)
+        #expect(store.entry(number: id) == nil)
+        #expect(!store.handle(Request(command: .edit, id: id, end: "now")).ok)
+    }
+
+    @Test func entryTimesReadClockTimesOnTheGivenDay() throws {
+        let day = Calendar.current.startOfDay(for: t0)
+        #expect(TimerStore.time("now", on: day, now: t0) == t0)
+        #expect(TimerStore.time("14:30", on: t0) == day + 14.5 * 3600)
+        #expect(TimerStore.time(TimerStore.stamp.string(from: t0), on: .now) == TimerStore.stamp.date(from: TimerStore.stamp.string(from: t0)))
+        #expect(TimerStore.time("25:00", on: t0) == nil)
+        #expect(TimerStore.time("ontem", on: t0) == nil)
     }
 
     @Test func socketRoundTrip() async throws {
@@ -137,11 +225,25 @@ struct ReportTests {
         #expect(report.amount == 240)
         #expect(report.running != nil)
 
+        #expect(report.clockSeconds == 5400 + 1800)
+        #expect(report.projects.map(\.parallelSeconds) == [1800, 1800])
+
         let lines = report.csv(now: t0 + 9000).split(separator: "\n")
         #expect(lines.count == 4)
-        #expect(lines[0] == "Date;Start time;End time;Project;Task;Hours;Amount (R$)")
-        #expect(lines.contains { $0.hasSuffix(";Pinecrest;\"Tela \"\"metas\"\"\";1,50;180,00") })
+        #expect(lines[0] == "Date;Start time;End time;Project;Task;Hours;Amount (R$);Hours in parallel")
+        #expect(lines.contains { $0.hasSuffix(";Pinecrest;\"Tela \"\"metas\"\"\";1,50;180,00;0,50") })
         #expect(lines.contains { $0.contains(";\"Sem; valor\";Landing;0,50;") })
+    }
+}
+
+@MainActor
+struct ParallelTests {
+    @Test func overlapGivesEachSpansSharedTimeAndTheClockTime() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let spans = [DateInterval(start: t0, duration: 7200), DateInterval(start: t0 + 3600, duration: 3600), DateInterval(start: t0 + 9000, duration: 600)]
+        let result = Report.overlap(spans)
+        #expect(result.each == [3600, 3600, 0])
+        #expect(result.clock == 7200 + 600)
     }
 }
 

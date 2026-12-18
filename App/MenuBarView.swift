@@ -35,6 +35,7 @@ struct MenuBarView: View {
                 .padding(Theme.Space.m)
             }
             PlayerHeader(state: state, now: store.now)
+            otherTimers
             if state.entry == nil {
                 EmptyState(
                     title: "No tasks yet",
@@ -53,6 +54,37 @@ struct MenuBarView: View {
         }
         .frame(width: Zoom.size(Theme.popoverWidth))
         .background(WindowReader(ref: popover))
+    }
+
+    /// Timers running beside the one the player shows: Claude sessions working in parallel, or the user's own.
+    @ViewBuilder private var otherTimers: some View {
+        let others = store.runningEntries.dropFirst()
+        if !others.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                Text("Also counting")
+                    .font(.zoomed(.caption).weight(.semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    ForEach(Array(others.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 { Divider().padding(.leading, 30) }
+                        HStack(spacing: Theme.Space.s) {
+                            PlayCircle(isRunning: true) { store.stop(entry) }
+                                .accessibilityLabel("Stop \(entry.task?.name ?? "")")
+                            TaskLabel(task: entry.task)
+                            Spacer(minLength: Theme.Space.s)
+                            Text(entry.duration(at: store.now).clock)
+                                .font(.zoomed(.subheadline).monospacedDigit())
+                                .foregroundStyle(.tint)
+                        }
+                        .frame(minHeight: Zoom.size(40))
+                        .padding(.horizontal, Theme.Space.s)
+                    }
+                }
+                .background(Theme.cardFill, in: .rect(cornerRadius: Theme.rowRadius + 2))
+            }
+            .padding([.horizontal, .top], Theme.Space.m)
+        }
     }
 
     @ViewBuilder private var taskList: some View {
@@ -248,8 +280,9 @@ struct MenuBarLabel: View {
 
     var body: some View {
         let clock = (entry?.duration(at: store.now) ?? 0).clock
-        Image(nsImage: Self.label(clock, running: isRunning))
-            .accessibilityLabel(isRunning ? "Counting, \(clock)" : "Stopped, \(clock)")
+        let others = max(0, store.runningEntries.count - 1)
+        Image(nsImage: Self.label(others > 0 ? "\(clock) +\(others)" : clock, running: isRunning))
+            .accessibilityLabel(!isRunning ? "Stopped, \(clock)" : others > 0 ? "Counting, \(clock), and \(others) more" : "Counting, \(clock)")
     }
 
     /// Pill and clock in one template image, so both share a vertical centre and the menu bar

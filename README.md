@@ -2,50 +2,47 @@
   <img src="docs/screenshots/icon.png" width="128" height="128" alt="TimeCounter icon">
 </p>
 
-<h1 align="center">TimeCounter for macOS and Windows</h1>
+<h1 align="center">TimeCounter</h1>
 
 <p align="center">
-  Track freelance work from the Mac menu bar or the Windows system tray.<br>
-  See what your time is worth. Track AI usage with Claude Code and Codex on both platforms, and OpenCode on Windows.
+  A native macOS time tracker for freelancers that lives in the menu bar<br>
+  and starts counting by itself when you work with Claude Code.
 </p>
 
 <p align="center">
-  <a href="https://github.com/leobrqz/timecounter/releases/latest/download/TimeCounter-portable.zip"><b>Download for Windows 10 / 11</b> (x64 ZIP)</a>
+  <a href="../../releases/latest"><b>Download the latest release</b></a>
   ·
-  <a href="https://github.com/igorfelipeduca/timecounter/releases/latest"><b>Download for macOS 26+</b> (DMG)</a>
+  macOS 26 or later
   ·
-  <a href="#connect-it-to-your-ai-agents">AI agents</a>
+  <a href="#windows">Windows 10 and 11</a>
   ·
   Free and open source (MIT)
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/tracking-windows.png" alt="Windows tracking panel with projects, folders, tasks and the day's entries">
+  <img src="docs/screenshots/tracking.png" alt="Tracking window with projects, folders, tasks and the day's entries">
 </p>
 
 ## What it does
 
-- **A timer within reach.** Click the menu bar or system tray icon to search tasks, restart a recent one and check your totals for today, this week and this month.
-- **One month at a time.** Use ‹ and › to move between months. Project totals and time entries follow the selected month. Tasks stay in their project, so there's no need for a folder per month.
+- **Menu bar timer.** The clock is always visible, and the app lives there, with no Dock icon. Open it to see what's running, search tasks, restart a recent one, check today's, this week's and this month's totals, or open the main window.
+- **One month at a time.** The tracking window shows a month: ‹ and › move between months, and every total in the tree and the entries list is for that month. Tasks stay in their project, so there's no need for a folder per month.
 - **Projects › folders › tasks.** Each project has an hourly rate. Folders are optional, for sprints or anything else, and can override the rate and the colour or be marked non-billable.
 - **Money as you go.** Every entry shows what it's worth, and every day, week and project shows its total.
 - **Timeline.** A week calendar of everything you tracked, with the running entry drawn live.
 - **Reports.** Day, week, month, year or a custom range, as a chart plus a breakdown by project, folder and task. Export to CSV or PDF.
-- **Claude Code, Codex and OpenCode.** On Windows, Claude Code and Codex can start a timer when you send a prompt. OpenCode can control the timer on request.
-- **AI usage per project.** Link a project folder to see token counts by agent and model in Reports. [Compare agent support](#connect-it-to-your-ai-agents).
-- **Text size.** Use ⌘ on macOS or Ctrl on Windows with + and − to zoom, or with 0 to reset.
-- **Light and dark themes.** Use the system appearance or choose a theme in Settings.
-- **English, Portuguese and Spanish.** Pick a language in Settings.
-- **Any currency.** Choose a currency for your rates and reports. Switching currencies changes the labels without converting amounts.
+- **Claude Code integration.** Hooks start the timer when you send a prompt and stop it after a few idle minutes. An MCP server lets Claude name the task it's working on, so entries come out labelled.
+- **AI usage per project.** TimeCounter reads the tokens Claude Code and Codex spend from their session logs and adds them up per project, day and model. Other agents, like Cursor, report theirs with `timecounter usage`. Reports show each AI with its models and tokens for the period.
+- **A skill for your agents.** Setup writes a `timecounter` skill into the global skills folder of Claude Code, Codex and Cursor, so any of them knows how to start and stop the timer and report its tokens.
+- **Text size.** ⌘+ and ⌘− scale the window and the menu bar popover, ⌘0 resets.
+- **Light and dark**, accent colour, increased contrast and reduced transparency all follow the system.
+- **English, Portuguese and Spanish.** English by default; pick another language in Settings and the app reopens in it. Dates and numbers follow your Mac's region.
+- **Any currency.** Amounts start in your region's currency and can be switched in Settings to another one, like dollars, euros or reais. Switching relabels amounts without converting them.
 
 <p align="center">
-  <img src="docs/screenshots/menu-bar.png" width="300" alt="macOS menu bar popover in light mode">
+  <img src="docs/screenshots/menu-bar.png" width="300" alt="Menu bar popover in light mode">
   &nbsp;
-  <img src="docs/screenshots/menu-bar-dark.png" width="300" alt="macOS menu bar popover in dark mode">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/tray-windows.png" width="300" alt="Windows system tray compact panel in light mode">
+  <img src="docs/screenshots/menu-bar-dark.png" width="300" alt="Menu bar popover in dark mode">
 </p>
 
 <p align="center">
@@ -53,124 +50,104 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/reports-windows.png" alt="Windows weekly report with a chart, the AI usage card and the task breakdown">
+  <img src="docs/screenshots/reports.png" alt="Weekly report with a chart, the AI usage card and the task breakdown">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/folder-editor.png" width="340" alt="macOS folder editor with name, project, colour, billing and hourly rate">
+  <img src="docs/screenshots/folder-editor.png" width="340" alt="Folder editor with name, project, colour, billing and hourly rate">
 </p>
 
 ## Install
 
-### Windows
-
-The portable app runs on Windows 10 and 11 (x64) with the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). You can skip the [developer tools](#windows-development).
-
-1. [Download TimeCounter for Windows](https://github.com/leobrqz/timecounter/releases/latest/download/TimeCounter-portable.zip).
-2. Right-click `TimeCounter-portable.zip` and choose **Extract All**. Keep both files together.
-3. Double-click **`TimeCounter.exe`**. The timer appears in the system tray.
-
-Closing the window keeps the timer running. Choose **Quit** from the tray menu to exit. The executables are unsigned. See the [release notes and SHA-256 checksum](https://github.com/leobrqz/timecounter/releases/tag/windows-v0.1.0).
-
-### macOS
-
-macOS 26 or later.
-
-1. Download `TimeCounter.dmg` from the [original macOS release](https://github.com/igorfelipeduca/timecounter/releases/latest).
+1. Download `TimeCounter.dmg` from the [latest release](../../releases/latest).
 2. Open it and drag **TimeCounter** to **Applications**.
-3. Open TimeCounter. The clock appears in the menu bar.
+3. Open TimeCounter. The clock shows up in the menu bar.
+
+The app is signed and notarized by Apple, so it opens without warnings.
+
+## Windows
+
+A Windows version lives in [`windows/`](windows/). It runs from the system tray on Windows 10 and 11 (x64) with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), and keeps its own data, apart from the Mac app.
+
+<p align="center">
+  <img src="docs/screenshots/tracking-windows.png" alt="Windows tracking window with projects, folders, tasks and the day's entries">
+</p>
+
+1. Download [`TimeCounter-portable.zip`](https://github.com/igorfelipeduca/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip).
+2. Right-click it, choose **Extract All** and keep `TimeCounter.exe` and `TimeCounterCLI.exe` in the same folder.
+3. Open `TimeCounter.exe`. The timer shows up in the system tray.
+
+The executables aren't signed, so the first time Windows shows "Windows protected your PC": click **More info › Run anyway**.
+
+The Windows version runs one timer at a time, and its command line doesn't have `entries`, `edit`, `add` or `delete` yet. Claude Code, Codex and OpenCode connect from **Settings › AI Agents**. The [Windows guide](windows/README.md) covers the agents, the command line and building from source.
 
 ## Connect it to your AI agents
 
-Link a folder to a project to see token totals in **Reports**. Timer controls are optional.
-
-| Agent | Windows | macOS |
-|---|---|---|
-| **Claude Code** | Token reports, automatic timer hooks and MCP | Token reports, hooks, MCP and skill |
-| **Codex** | Token reports, automatic timer hooks and MCP | Token reports, skill and optional MCP |
-| **OpenCode** | Token reports, a timer skill and local MCP configuration | No built-in integration |
-
-### Windows agent setup
-
-Open **Settings › AI Agents** and click **Connect** beside each agent you use. Restart that agent and review any hook prompts. Ask it to list your projects or start a timer for an existing project.
-
-If you prefer PowerShell, run the matching command from the extracted folder.
-
-```powershell
-.\TimeCounterCLI.exe setup claude
-.\TimeCounterCLI.exe setup codex
-.\TimeCounterCLI.exe setup opencode
-```
-
-OpenCode can also use the command line through the installed skill. See the [Windows guide](windows/README.md#ai-agents) for configuration files, backups and troubleshooting.
-
-### macOS agent setup
-
-In **Settings › AI Agents**, click **Install Command and Connect to Agents**, or run this once in Terminal.
+In **Settings › AI Agents**, click **Install Command and Connect to Agents**, or run this once in a terminal:
 
 ```sh
 /Applications/TimeCounter.app/Contents/Helpers/timecounter setup
 ```
 
-Setup links `timecounter` into `~/.local/bin`, adds Claude Code hooks, registers the Claude Code MCP server and installs the TimeCounter skill for Claude Code, Codex and Cursor where present.
+Setup does four things:
 
-To give Codex access to the timer, run `codex mcp add timecounter -- ~/.local/bin/timecounter mcp`.
+- links the `timecounter` command into `~/.local/bin`;
+- adds hooks to `~/.claude/settings.json` for prompt submit, tool use and stop, keeping the hooks you already have;
+- registers the MCP server with `claude mcp add --scope user timecounter`;
+- writes the `timecounter` skill to `skills/timecounter/SKILL.md` inside `~/.claude`, `~/.codex` and `~/.cursor`, for each agent installed. The app rewrites it when a new version changes it.
 
-## Command line
+After that, sending a prompt in a project folder starts the timer for the project whose folder matches, and the entry ends at the last activity once the session has been quiet for the idle limit (10 minutes by default, adjustable in Settings).
 
-### Windows commands
+### Sessions in parallel
 
-Run these commands in PowerShell from the extracted folder. An agent such as OpenCode can run the same commands using the full path to `TimeCounterCLI.exe`.
+Each Claude Code session has its own timer, and so do you: two sessions working on different tasks count at the same time, beside the timer you start by hand. A session's `start` and `stop` only touch its own timer, and its hooks keep that timer alive wherever it works; when you're already timing the folder's project by hand, its hooks keep your timer going instead of starting a second one. The menu bar shows how many timers are running, and the popover lists them, each with its own stop button.
 
-```powershell
-.\TimeCounterCLI.exe project add "Studio"
-.\TimeCounterCLI.exe start "Design review" -p "Studio"
-.\TimeCounterCLI.exe status
-.\TimeCounterCLI.exe stop
+Each task keeps its full time. Reports show alongside it how much of each project ran in parallel with other timers, and the clock time when the hours add up to more than it; the CSV export has the hours in parallel of every entry.
+
+### AI usage
+
+Every two minutes the app reads what's new in `~/.claude/projects` (Claude Code) and `~/.codex/sessions` (Codex) and adds each reply's tokens to the project whose folder the session ran in. Sessions in folders that aren't linked to a project are skipped. Nothing leaves your Mac.
+
+Agents that don't keep a log on disk can report their own usage, from the project's folder:
+
+```sh
+timecounter usage --provider Cursor --model gpt-5 --input 12000 --output 3400
 ```
 
-Use `.\TimeCounterCLI.exe usage` to see recorded token totals. See [all Windows commands](https://github.com/leobrqz/timecounter/blob/windows/windows/README.md#command-line).
+`--tokens <n>` takes a single total, and with no numbers at all the agent is still recorded as having worked on the project. The MCP server has the same command as the `report_usage` tool.
 
-### macOS commands
+## Command line
 
 ```text
 timecounter status                         what's running now
 timecounter start <task> [-p <project>]    start counting (without -p the project comes from the current folder)
-timecounter stop                           stop counting
+timecounter stop                           stop counting (from Claude Code, only that session's timer)
 timecounter projects                       list projects, folders and tasks
-timecounter usage --provider <ai> [...]    record the tokens an AI spent on the project
+timecounter entries [-p <project>] [-n <n>]
+                                           list the latest entries with their numbers
+timecounter edit <number> [--start <time>] [--end <time>] [--task <task>] [-p <project>]
+                                           change an entry's times, task or project
+timecounter add <task> --start <time> --end <time> [-p <project>]
+                                           add a finished entry
+timecounter delete <number>                delete an entry
+timecounter usage --provider <ai> [...]    record the tokens an AI spent on the project (see AI usage above)
 timecounter import-timemator [file]        import entries from Timemator (running it again doesn't duplicate)
 timecounter hook                           receives Claude Code hook events on stdin
 timecounter mcp                            MCP server over stdio
 timecounter setup                          install the command, connect hooks and MCP, and install the skill
 ```
 
-Agents that don’t keep session logs can record usage from a linked folder on macOS.
-
-```sh
-timecounter usage --provider Cursor --model gpt-5 --input 12000 --output 3400
-```
+A time is `now`, `14:30` (on the entry's own day, or today for `add`), `2026-12-14 14:30` or ISO 8601. `entries` prints times in the same form, so a line can be copied back into `edit`. This is how an agent fixes a timer that ended early: `timecounter edit 262 --end now`.
 
 ### Coming from Timemator
 
-On Windows, run `.\TimeCounterCLI.exe import-timemator "C:\path\to\database.sqlite"`. On macOS, use `timecounter import-timemator [file]`. Omitting the path on macOS selects the Setapp database. TimeCounter imports finished entries and skips duplicates.
+`timecounter import-timemator` reads the finished sessions from a Timemator database and brings them in as TimeCounter entries. Each task's top-level folder becomes a project. By default it looks for the Setapp edition's database; pass a path to read another one. It works on a copy, so Timemator's own files are never written to.
 
 ## Your data
 
-TimeCounter stores your data locally. No account is required.
-
-- **Windows** — `%APPDATA%\TimeCounter\timecounter.sqlite3`
-- **macOS** — `~/Library/Application Support/TimeCounter`
+Everything is stored on your Mac, in `~/Library/Application Support/TimeCounter`. There is no account, no server and no analytics.
 
 ## Build from source
-
-These instructions are for developers. If you downloaded the app, follow [Install](#install).
-
-### Windows development
-
-The Windows app lives on the [`windows` branch](https://github.com/leobrqz/timecounter/tree/windows). See the [Windows build guide](https://github.com/leobrqz/timecounter/blob/windows/windows/README.md#build-from-source) for prerequisites and packaging commands.
-
-### macOS development
 
 You need Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
@@ -181,7 +158,7 @@ xcodegen generate
 open TimeCounter.xcodeproj
 ```
 
-Set your own team in **Signing & Capabilities** before running. You can also build without a team in Terminal.
+Set your own team in **Signing & Capabilities** before running. To build without a team, from the terminal:
 
 ```sh
 xcodebuild -project TimeCounter.xcodeproj -scheme TimeCounter -configuration Release \
@@ -191,11 +168,11 @@ open build/Build/Products/Release/TimeCounter.app
 
 Run the tests with `xcodebuild -scheme TimeCounter test`.
 
-The macOS project has three targets.
+The project is split into three targets:
 
 | Folder | What's in it |
 |---|---|
-| `App/` | The SwiftUI app with its menu bar popover, main window, timeline, reports, preferences, and the socket server the command line talks to |
+| `App/` | The SwiftUI app: menu bar popover, main window, timeline, reports, preferences, and the socket server the command line talks to |
 | `CLI/` | The `timecounter` command, the Claude Code hook handler, the MCP server and the Timemator importer |
 | `Shared/` | The socket protocol, the agent setup and skill, and the session log reader, used by both |
 

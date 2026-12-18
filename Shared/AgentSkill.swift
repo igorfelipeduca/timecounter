@@ -49,12 +49,23 @@ nonisolated enum AgentSkill {
 
         ## Timer
 
-        - `timecounter status`: what is being timed now.
-        - `timecounter start "<task>"`: start timing a task in the current folder's project. It stops whatever was running. Use a short, recognisable name, like a ticket and its title: `timecounter start "ABC-214 Login screen"`. Add `-p "<project>"` to pick the project by name.
+        - `timecounter status`: your timer, then the other timers running beside it.
+        - `timecounter start "<task>"`: start timing a task in the current folder's project. It ends your previous timer. Use a short, recognisable name, like a ticket and its title: `timecounter start "ABC-214 Login screen"`. Add `-p "<project>"` to pick the project by name.
         - `timecounter stop`: stop timing.
+
+        Each Claude Code session has its own timer, which runs beside the user's and other sessions' timers: `start` and `stop` only touch yours. Another task showing up in `status` is someone else's work in parallel, not a change to your timer.
         - `timecounter projects`: list projects with their folders and tasks.
 
         Start the timer when you begin working on a task and stop it when the task is done. When the work continues an existing task, reuse its name from `timecounter projects`.
+
+        ## Fix entries
+
+        When an entry is wrong (it ended too early, ran too long, or landed on the wrong task), fix it with these instead of touching TimeCounter's files:
+
+        - `timecounter entries`: the latest entries, each with its number. `-p "<project>"` shows one project, `-n <count>` shows more.
+        - `timecounter edit <number> --start <time> --end <time> --task "<task>" -p "<project>"`: change any of them. A time is `now`, `14:30` (on the entry's own day) or `2026-12-14 14:30`.
+        - `timecounter add "<task>" --start <time> --end <time>`: add a finished entry that's missing.
+        - `timecounter delete <number>`: delete an entry.
 
         ## Report the tokens you spent
 

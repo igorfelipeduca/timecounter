@@ -20,6 +20,22 @@
         }
       }
     },
+    "%@ in parallel" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ en paralelo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ em paralelo"
+          }
+        }
+      }
+    },
     "%@ isn't a JSON object" : {
       "localizations" : {
         "es" : {
@@ -249,6 +265,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todas"
+          }
+        }
+      }
+    },
+    "Also counting" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También contando"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Também contando"
           }
         }
       }
@@ -493,6 +525,38 @@
         }
       }
     },
+    "Clock time" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiempo de reloj"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo de relógio"
+          }
+        }
+      }
+    },
+    "Clock time %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiempo de reloj %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo de relógio %@"
+          }
+        }
+      }
+    },
     "Color" : {
       "localizations" : {
         "es" : {
@@ -585,6 +649,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contando, %@"
+          }
+        }
+      }
+    },
+    "Counting, %@, and %lld more" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contando, %@, y %lld más"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contando, %@, e mais %lld"
           }
         }
       }
@@ -1273,6 +1353,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Horas"
+          }
+        }
+      }
+    },
+    "Hours in parallel" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horas en paralelo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horas em paralelo"
           }
         }
       }
@@ -2716,6 +2812,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Linha do tempo"
+          }
+        }
+      }
+    },
+    "Timers ran side by side, so the hours add up to more than the time on the clock" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubo temporizadores al mismo tiempo, así que las horas suman más que el tiempo de reloj"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timers rodaram ao mesmo tempo, então as horas somam mais que o tempo de relógio"
           }
         }
       }

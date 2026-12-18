@@ -110,6 +110,17 @@ enum Snapshots {
             entry.lastActivity = .now
             return store
         }
+        /// The latest task counting for the user, and two Claude sessions working beside it on other tasks.
+        func parallel(_ store: TimerStore) -> TimerStore {
+            let mine = store.latest!.task!
+            let tasks = Array(store.projects.flatMap(\.taskList).filter { $0 != mine }.prefix(2))
+            for (index, task) in tasks.enumerated() {
+                let entry = store.start(task, source: .claude, at: .now.addingTimeInterval(-Double(50 - index * 30) * 60), session: "board-\(index)")
+                entry.lastActivity = .now
+            }
+            store.start(mine, at: .now.addingTimeInterval(-15 * 60))
+            return store
+        }
         let windowSize = CGSize(width: 1180, height: 720)
         let popoverSize = CGSize(width: Theme.popoverWidth + 56, height: 0)
         let november = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 15))!
@@ -135,6 +146,7 @@ enum Snapshots {
                 store.serverError = "Couldn't listen on ~/Library/Application Support/TimeCounter/timecounter.sock: Address already in use"
                 return popover(store)
             },
+            Board(name: "01g-popover-em-paralelo", size: popoverSize, chrome: .popover) { popover(parallel(real())) },
             Board(name: "02a-rastreamento", size: windowSize, chrome: .window) { window(real()) },
             Board(name: "02b-rastreamento-pasta", size: windowSize, chrome: .window) {
                 let store = real()
@@ -178,6 +190,9 @@ enum Snapshots {
             },
             Board(name: "04d-relatorios-ano", size: windowSize, chrome: .window) {
                 window(real(), .reports, ReportView(scale: .year))
+            },
+            Board(name: "04f-relatorios-em-paralelo", size: windowSize, chrome: .window) {
+                window(parallel(real()), .reports, ReportView(scale: .day))
             },
             Board(name: "04e-relatorios-vazio", size: windowSize, chrome: .window) {
                 window(real(), .reports, ReportView(scale: .week, anchor: nextWeek))

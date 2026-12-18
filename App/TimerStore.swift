@@ -2,7 +2,8 @@ import Foundation
 import Observation
 import SwiftData
 
-/// Owns the single running timer. The menu bar, the window, the CLI and the Claude hooks all go through it.
+/// Owns the timers: the user's own and one per Claude session, which run side by side. The menu bar, the window,
+/// the CLI and the Claude hooks all go through it.
 @Observable
 final class TimerStore {
     let container: ModelContainer
@@ -53,6 +54,7 @@ final class TimerStore {
 
     // MARK: - Queries
 
+    /// The newest running entry.
     var running: TimeEntry? {
         var descriptor = FetchDescriptor<TimeEntry>(
             predicate: #Predicate { $0.end == nil },
@@ -60,6 +62,17 @@ final class TimerStore {
         )
         descriptor.fetchLimit = 1
         return try? context.fetch(descriptor).first
+    }
+
+    /// Every running entry, newest first.
+    var runningEntries: [TimeEntry] {
+        let descriptor = FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.end == nil }, sortBy: [SortDescriptor(\.start, order: .reverse)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// The running entry of a Claude session, or the user's own when `session` is nil.
+    func running(for session: String?) -> TimeEntry? {
+        runningEntries.first { $0.session == session }
     }
 
     /// The newest entry, running or finished.
@@ -93,28 +106,28 @@ final class TimerStore {
 
     // MARK: - Actions
 
-    /// Stops whatever is running and starts `taskName` in `project`. With no name it continues the
+    /// Stops what the same session (or the user, when nil) was timing and starts `taskName` in `project`. With no name it continues the
     /// project's last task, or creates "General". Named tasks are looked up, and created, in the folder of the
     /// last task used: that's the current billing period.
     @discardableResult
-    func start(task taskName: String?, in project: Project, source: EntrySource, at date: Date = .now) -> TimeEntry {
+    func start(task taskName: String?, in project: Project, source: EntrySource, at date: Date = .now, session: String? = nil) -> TimeEntry {
+        start(task(named: taskName, in: project, folder: project.lastUsedTask?.folder), source: source, at: date, session: session)
+    }
+
+    /// With no name, the project's last task or a new "General"; otherwise the task with that name in `folder`, created when missing.
+    func task(named taskName: String?, in project: Project, folder: TaskFolder?) -> TaskItem {
         let name = taskName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let last = project.lastUsedTask
-        let task: TaskItem
-        if name.isEmpty {
-            task = last ?? makeTask(String(localized: "General"), in: project)
-        } else {
-            task = project.taskList.first { $0.folder == last?.folder && $0.name.caseInsensitiveCompare(name) == .orderedSame }
-                ?? makeTask(name, in: project, folder: last?.folder)
-        }
-        return start(task, source: source, at: date)
+        if name.isEmpty { return project.lastUsedTask ?? makeTask(String(localized: "General"), in: project) }
+        return project.taskList.first { $0.folder == folder && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            ?? makeTask(name, in: project, folder: folder)
     }
 
     @discardableResult
-    func start(_ task: TaskItem, source: EntrySource = .manual, at date: Date = .now) -> TimeEntry {
-        endRunning(at: date)
+    func start(_ task: TaskItem, source: EntrySource = .manual, at date: Date = .now, session: String? = nil) -> TimeEntry {
+        for entry in runningEntries where entry.session == session { entry.end = max(date, entry.start) }
         autoPaused = nil
         let entry = TimeEntry(start: date, source: source, task: task)
+        entry.session = session
         if source == .claude { entry.lastActivity = date }
         context.insert(entry)
         save()
@@ -122,48 +135,60 @@ final class TimerStore {
     }
 
     func toggle(_ task: TaskItem) {
-        if task.isRunning { stop() } else { start(task) }
+        let entries = runningEntries.filter { $0.task == task }
+        if entries.isEmpty { start(task) } else { entries.forEach { stop($0) } }
     }
 
-    func stop(at date: Date = .now) {
-        endRunning(at: date)
+    /// Stops `entry`, or every running entry when nil.
+    func stop(_ entry: TimeEntry? = nil, at date: Date = .now) {
+        for running in entry.map({ [$0] }) ?? runningEntries { running.end = max(date, running.start) }
         autoPaused = nil
         save()
     }
 
-    /// A Claude Code hook fired in `cwd`. Starts or keeps the timer of the project linked to that folder.
-    /// A manual timer on another project is left alone: only an explicit start replaces it.
+    /// A Claude Code hook fired in `cwd`. Keeps the session's own timer going, wherever it works. A session without
+    /// one joins the user's timer when it's on the folder's project (that's the same work), or resumes the session's
+    /// last task, or starts the folder's project. Other timers keep running beside it.
     @discardableResult
-    func heartbeat(cwd: String, at date: Date = .now) -> Response {
-        guard let project = project(forFolder: cwd) else {
+    func heartbeat(cwd: String, session: String? = nil, at date: Date = .now) -> Response {
+        let project = project(forFolder: cwd)
+        let joined = running(for: session) ?? running(for: nil).flatMap { project != nil && $0.task?.project == project ? $0 : nil }
+        if let joined {
+            joined.lastActivity = date
+            save()
+            return status(for: session)
+        }
+        if let session, let task = lastEntry(for: session)?.task {
+            start(task, source: .claude, at: date, session: session)
+            return status(for: session)
+        }
+        guard let project else {
             return Response(ok: false, message: "The folder \(cwd) isn't linked to any project")
         }
-        if let current = running {
-            if current.task?.project == project {
-                current.lastActivity = date
-                save()
-                return status()
-            }
-            if current.source == .manual {
-                return Response(ok: true, message: "A manual timer for another project keeps running", running: summary(current))
-            }
-        }
-        start(task: nil, in: project, source: .claude, at: date)
-        return status()
+        start(task: nil, in: project, source: .claude, at: date, session: session)
+        return status(for: session)
+    }
+
+    private func lastEntry(for session: String) -> TimeEntry? {
+        var descriptor = FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.session == session }, sortBy: [SortDescriptor(\.start, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
     }
 
     /// Ends a Claude-started entry at its last activity once the idle limit passes. An entry that never
     /// saw activity after it started is deleted instead of saved with zero time.
     func pauseIfIdle(at date: Date) {
-        guard let entry = running, entry.source == .claude else { return }
-        let last = entry.lastActivity ?? entry.start
-        guard date.timeIntervalSince(last) > TimeInterval(idleMinutes * 60) else { return }
-        if last > entry.start {
-            entry.end = last
-        } else {
-            context.delete(entry)
+        let idle = runningEntries.filter { $0.source == .claude && date.timeIntervalSince($0.lastActivity ?? $0.start) > TimeInterval(idleMinutes * 60) }
+        guard !idle.isEmpty else { return }
+        for entry in idle {
+            let last = entry.lastActivity ?? entry.start
+            if last > entry.start {
+                entry.end = last
+            } else {
+                context.delete(entry)
+            }
+            if let task = entry.task { autoPaused = (task, last) }
         }
-        if let task = entry.task { autoPaused = (task, last) }
         save()
     }
 
@@ -177,11 +202,6 @@ final class TimerStore {
         let folder = TaskFolder(name: name, project: project)
         context.insert(folder)
         return folder
-    }
-
-    private func endRunning(at date: Date) {
-        let open = (try? context.fetch(FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.end == nil }))) ?? []
-        for entry in open { entry.end = max(date, entry.start) }
     }
 
     func save() {
@@ -236,13 +256,18 @@ final class TimerStore {
         let source = EntrySource(rawValue: request.source ?? "") ?? .manual
         switch request.command {
         case .status:
-            return status()
+            return status(for: request.session)
         case .heartbeat:
-            return heartbeat(cwd: request.cwd ?? "")
+            return heartbeat(cwd: request.cwd ?? "", session: request.session)
         case .stop:
-            guard let current = running else { return Response(ok: true, message: "Nothing was counting") }
+            guard let current = running(for: request.session) else {
+                let others = runningEntries.count
+                let who = request.session == nil ? "You had" : "This Claude session had"
+                return Response(ok: true, message: others == 0 ? "Nothing was counting"
+                    : "\(who) no timer counting; \(others == 1 ? "another timer keeps" : "\(others) other timers keep") running")
+            }
             let task = current.task?.name ?? ""
-            stop()
+            stop(current)
             return Response(ok: true, message: "Stopped \(task) at \(current.duration(at: .now).short)")
         case .importEntries:
             return importEntries(request.entries ?? [])
@@ -253,7 +278,7 @@ final class TimerStore {
                 Response.ProjectSummary(name: project.name, folder: project.folderPath, tasks: project.taskList.map(\.name))
             }
             return Response(ok: true, message: list.isEmpty ? "No projects yet" : "", projects: list)
-        case .start:
+        case .start, .add:
             let project = request.project.flatMap(project(named:)) ?? request.cwd.flatMap(project(forFolder:))
             guard let project else {
                 let names = projects.map(\.name).joined(separator: ", ")
@@ -261,9 +286,109 @@ final class TimerStore {
                     ?? "The folder \(request.cwd ?? "") isn't linked to any project"
                 return Response(ok: false, message: "\(what). Projects: \(names.isEmpty ? "none" : names)")
             }
-            start(task: request.task, in: project, source: source)
+            if request.command == .add { return add(request, in: project) }
+            start(task: request.task, in: project, source: source, session: request.session)
             return status()
+        case .entries:
+            let project = request.project.flatMap(project(named:))
+            if let name = request.project, project == nil { return Response(ok: false, message: "There's no project called \(name)") }
+            let all = (try? context.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start, order: .reverse)]))) ?? []
+            let shown = all.filter { project == nil || $0.task?.project == project }.prefix(request.limit ?? 10)
+            return Response(ok: true, message: shown.isEmpty ? "No entries yet" : shown.map(line).joined(separator: "\n"))
+        case .edit:
+            return edit(request)
+        case .delete:
+            guard let entry = request.id.flatMap(entry(number:)) else { return Response(ok: false, message: "There's no entry #\(request.id ?? 0)") }
+            let text = line(entry)
+            context.delete(entry)
+            save()
+            return Response(ok: true, message: "Deleted \(text)")
         }
+    }
+
+    // MARK: - Editing entries
+
+    /// The entry's row number in the store, which `timecounter entries` shows and `edit` and `delete` take.
+    /// shortcut: read from SwiftData's encoded identifier, which isn't documented; the tests fail if its format changes.
+    static func number(of entry: TimeEntry) -> Int? {
+        guard let data = try? JSONEncoder().encode(entry.persistentModelID),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let key = (json["implementation"] as? [String: Any])?["primaryKey"] as? String else { return nil }
+        return Int(key.dropFirst())
+    }
+
+    func entry(number: Int) -> TimeEntry? {
+        ((try? context.fetch(FetchDescriptor<TimeEntry>())) ?? []).first { Self.number(of: $0) == number }
+    }
+
+    static let stamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
+
+    /// "now", "14:30" on `day`, "2026-12-14 14:30" or ISO 8601, in the Mac's time zone.
+    static func time(_ text: String, on day: Date, now: Date = .now) -> Date? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        if text.lowercased() == "now" { return now }
+        if let date = stamp.date(from: text) ?? (try? Date(text, strategy: .iso8601)) { return date }
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
+        return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day)
+    }
+
+    /// "#262  2026-12-14 14:59 → 15:24  25min  Visor › Watch app  (claude)"
+    func line(_ entry: TimeEntry) -> String {
+        let id = Self.number(of: entry).map { "#\($0)" } ?? "#?"
+        let start = Self.stamp.string(from: entry.start)
+        let end = entry.end.map { end in
+            let text = Self.stamp.string(from: end)
+            return text.prefix(10) == start.prefix(10) ? String(text.dropFirst(11)) : text
+        } ?? "now"
+        let task = "\(entry.task?.project?.name ?? "") › \(entry.task?.name ?? "")"
+        return "\(id)  \(start) → \(end)  \(entry.duration(at: .now).short)  \(task)  (\(entry.sourceRaw))"
+    }
+
+    private func edit(_ request: Request) -> Response {
+        guard let entry = request.id.flatMap(entry(number:)) else { return Response(ok: false, message: "There's no entry #\(request.id ?? 0)") }
+        var start = entry.start, end = entry.end
+        if let text = request.start {
+            guard let date = Self.time(text, on: entry.start) else { return badTime(text) }
+            start = date
+        }
+        if let text = request.end {
+            guard let date = Self.time(text, on: start) else { return badTime(text) }
+            end = date
+        }
+        guard end.map({ $0 > start }) ?? (start <= .now) else { return Response(ok: false, message: "The end has to be after the start") }
+        if request.task != nil || request.project != nil {
+            if let name = request.project, project(named: name) == nil { return Response(ok: false, message: "There's no project called \(name)") }
+            guard let project = request.project.flatMap(project(named:)) ?? entry.task?.project else {
+                return Response(ok: false, message: "Say which project with -p")
+            }
+            let folder = project == entry.task?.project ? entry.task?.folder : project.lastUsedTask?.folder
+            entry.task = task(named: request.task ?? entry.task?.name, in: project, folder: folder)
+        }
+        entry.start = start
+        entry.end = end
+        save()
+        return Response(ok: true, message: "Changed \(line(entry))")
+    }
+
+    private func add(_ request: Request, in project: Project) -> Response {
+        guard let startText = request.start, let endText = request.end else { return Response(ok: false, message: "Give the entry a --start and an --end") }
+        guard let start = Self.time(startText, on: .now) else { return badTime(startText) }
+        guard let end = Self.time(endText, on: start) else { return badTime(endText) }
+        guard end > start else { return Response(ok: false, message: "The end has to be after the start") }
+        let entry = TimeEntry(start: start, end: end, source: .manual, task: task(named: request.task, in: project, folder: project.lastUsedTask?.folder))
+        context.insert(entry)
+        save()
+        return Response(ok: true, message: "Added \(line(entry))")
+    }
+
+    private func badTime(_ text: String) -> Response {
+        Response(ok: false, message: "Couldn't read the time \"\(text)\". Use now, 14:30, 2026-12-14 14:30 or ISO 8601")
     }
 
     /// An agent saying how many tokens it spent. Providers read from their logs are skipped so they count once.
@@ -376,11 +501,19 @@ final class TimerStore {
         if changed { save() }
     }
 
-    func status() -> Response {
-        guard let current = running else { return Response(ok: true, message: "Nothing counting right now") }
-        let info = summary(current)
-        let elapsed = current.duration(at: .now).short
-        return Response(ok: true, message: "Counting \(info.task) (\(info.project)) for \(elapsed)", running: info)
+    /// The timer of `session` (the user's own when nil) first, then every other timer running beside it.
+    func status(for session: String? = nil) -> Response {
+        let all = runningEntries
+        guard !all.isEmpty else { return Response(ok: true, message: "Nothing counting right now") }
+        let own = all.first { $0.session == session }
+        func describe(_ entry: TimeEntry) -> String {
+            "\(entry.task?.name ?? "") (\(entry.task?.project?.name ?? "")) for \(entry.duration(at: .now).short)"
+        }
+        var lines = [own.map { "Counting \(describe($0))" } ?? "Nothing counting for \(session == nil ? "you" : "this Claude session")"]
+        for other in all where other !== own {
+            lines.append("Also counting \(describe(other)), \(other.session == nil ? "started by the user" : "from a Claude session")")
+        }
+        return Response(ok: true, message: lines.joined(separator: "\n"), running: own.map(summary))
     }
 
     private func summary(_ entry: TimeEntry) -> Response.Running {

@@ -4,11 +4,11 @@ Track time from the system tray on **Windows 10 or 11 (x64)**. The app uses the 
 
 ## Run the portable app
 
-1. [Download the portable ZIP for Windows x64](https://github.com/leobrqz/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip).
+1. [Download the portable ZIP for Windows x64](https://github.com/igorfelipeduca/timecounter/releases/download/windows-v0.1.0/TimeCounter-portable.zip).
 2. Right-click `TimeCounter-portable.zip` and select **Extract All**.
 3. Open **`TimeCounter.exe`** from the extracted folder. Keep both executables together.
 
-The app runs without an installer. Node.js, npm and Rust are only needed to [build from source](#build-from-source). The executables are unsigned. The [release notes](https://github.com/leobrqz/timecounter/releases/tag/windows-v0.1.0) include the SHA-256 checksum.
+The app runs without an installer. Node.js, npm and Rust are only needed to [build from source](#build-from-source). The executables are unsigned, so the first time Windows shows "Windows protected your PC": click **More info › Run anyway**.
 
 | File | What it does |
 |---|---|
@@ -80,7 +80,7 @@ For OpenCode or another agent with shell access, use the full path so the comman
 
 ## Build from source
 
-**For developers only.** Install Node.js with npm, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and WebView2. From a checkout of the [`windows` branch](https://github.com/leobrqz/timecounter/tree/windows), run these commands in PowerShell at the repository root.
+**For developers only.** Install Node.js with npm, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and WebView2. From a checkout of this repository, run these commands in PowerShell at the repository root.
 
 ```powershell
 cd windows
@@ -92,4 +92,4 @@ cargo build --release --locked --bins
 
 The packaging script writes `windows\release\TimeCounter-portable.zip` relative to the repository root. To run the local build directly, open `windows\target\release\TimeCounter.exe`.
 
-See the [project README](../README.md) for the macOS version and the [Windows architecture notes](../docs/windows.md) for implementation details.
+See the [project README](../README.md) for the macOS version.

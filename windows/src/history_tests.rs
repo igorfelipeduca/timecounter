@@ -93,3 +93,23 @@ fn active_task_survives_switch_and_stop() {
     assert!(running().is_empty());
     assert_eq!(all_tasks(&c).unwrap().len(), 2);
 }
+
+#[test]
+fn moving_folders_and_tasks_keeps_them_in_one_project() {
+    let c = fixture();
+    c.execute_batch(
+        "INSERT INTO projects(id,name) VALUES(2,'Home');
+         INSERT INTO folders(id,project_id,name) VALUES(1,1,'Sprint');
+         UPDATE tasks SET folder_id=1 WHERE id=1;",
+    )
+    .unwrap();
+    let placed = |id: i64| -> (i64, Option<i64>) {
+        c.query_row("SELECT project_id,folder_id FROM tasks WHERE id=?", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
+    };
+    write_folder(&c, Some(1), 2, "Sprint", None, None, true).unwrap();
+    assert_eq!(placed(1), (2, Some(1)));
+    write_task(&c, Some(2), 1, Some(1), "Writing").unwrap();
+    assert_eq!(placed(2), (1, None));
+    write_task(&c, Some(2), 2, Some(1), "Writing").unwrap();
+    assert_eq!(placed(2), (2, Some(1)));
+}

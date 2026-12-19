@@ -208,7 +208,7 @@ fn plan(agent: &str) -> Result<Vec<(PathBuf, String)>, String> {
             opencode_config(&mut cfg, exe)?;
             json_file(path, before, cfg);
             let path = dir.join("skills/timecounter/SKILL.md");
-            let skill=format!("---\nname: timecounter\ndescription: Check, start and stop the local TimeCounter project timer and read usage totals.\n---\n\nUse TimeCounter MCP tools when available. Otherwise run the CLI in PowerShell.\n\n```powershell\n& '{0}' status\n& '{0}' projects\n& '{0}' start 'Task name' -p 'Project name'\n& '{0}' stop\n& '{0}' usage\n```\n\nCheck status first. Only change the timer at the user's request. Use an existing project name.\n",exe.replace('\'',"''"));
+            let skill=format!("---\nname: timecounter\ndescription: Check, start and stop the local TimeCounter project timer and read usage totals.\n---\n\nUse TimeCounter MCP tools when available. Otherwise run the CLI in PowerShell.\n\n```powershell\n& '{0}' status\n& '{0}' projects\n& '{0}' start 'Task name' -p 'Project name'\n& '{0}' stop\n& '{0}' usage\n& '{0}' entries -n 10\n```\n\nCheck status first. Only change the timer at the user's request. Use an existing project name. For requested history corrections, list entries first, then use edit <id> --end now, add <task> --start <time> --end <time> -p <project> or delete <id>.\n",exe.replace('\'',"''"));
             let old = text(&path)?;
             if !old.is_empty() && !old.contains("Use TimeCounter MCP tools when available.") {
                 return Err("A custom timecounter skill already exists. Kept it unchanged.".into());

@@ -79,7 +79,7 @@ A Windows version lives in [`windows/`](windows/). It runs from the system tray 
 
 The executables aren't signed, so the first time Windows shows "Windows protected your PC": click **More info › Run anyway**.
 
-The Windows version runs one timer at a time, and its command line doesn't have `entries`, `edit`, `add` or `delete` yet. Claude Code, Codex and OpenCode connect from **Settings › AI Agents**. The [Windows guide](windows/README.md) covers the agents, the command line and building from source.
+Windows builds from 0.2.0 support parallel Claude sessions, overlap reporting and the `entries`, `edit`, `add` and `delete` commands. The original 0.1.0 ZIP predates those features. Claude Code, Codex and OpenCode connect from **Settings › AI Agents**. The [Windows guide](windows/README.md) covers the agents, the command line and building from source.
 
 ## Connect it to your AI agents
 

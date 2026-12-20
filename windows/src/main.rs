@@ -4,6 +4,7 @@ mod integrations;
 mod history_tests;
 mod opencode;
 mod schema;
+mod parallel;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Serialize;
@@ -80,15 +81,14 @@ fn clamp_entry(start: String, end: Option<String>) -> Result<(String, Option<Str
 #[derive(Serialize, Clone)] struct Task { id:i64,project_id:i64,folder_id:Option<i64>,name:String,project:String,color:String,folder:Option<String>,running:bool,source:String,seconds:i64,rate:f64,amount:f64 }
 #[derive(Serialize, Clone)] struct Entry { id:i64,task_id:i64,task:String,project:String,color:String,folder:Option<String>,start:String,end:Option<String>,seconds:i64,rate:f64,amount:f64,source:String }
 #[derive(Serialize, Clone)] struct Usage { project:String,provider:String,model:String,input:i64,output:i64,cached:i64,total:i64 }
-#[derive(Serialize)] struct Snapshot { projects:Vec<Project>,tasks:Vec<Task>,entries:Vec<Entry>,usage:Vec<Usage>,running:Option<Entry>,start:String,end:String,settings:Settings,change_seq:i64 }
-#[derive(Serialize)] struct ChangePatch { full:bool,change_seq:i64,entries:Vec<Entry>,deleted:Vec<i64>,running:Option<Entry>,usage_changed:bool }
+#[derive(Serialize)] struct Snapshot { parallel:parallel::Parallel, projects:Vec<Project>,tasks:Vec<Task>,entries:Vec<Entry>,usage:Vec<Usage>,active:Vec<Entry>,running:Option<Entry>,start:String,end:String,settings:Settings,change_seq:i64 }
+#[derive(Serialize)] struct ChangePatch { full:bool,change_seq:i64,entries:Vec<Entry>,deleted:Vec<i64>,active:Vec<Entry>,running:Option<Entry>,usage_changed:bool }
 #[derive(Serialize,Clone)] struct Settings { theme:String,currency:String,language:String,idle_minutes:i64,zoom:f64,contrast:bool,reduce_transparency:bool,opencode_timer:bool }
 fn setting(c:&Connection,key:&str,default:&str)->String { c.query_row("SELECT value FROM settings WHERE key=?",[key],|r|r.get(0)).unwrap_or(default.into()) }
 fn read_settings(c:&Connection)->Settings { Settings { theme:setting(c,"theme","system"),currency:setting(c,"currency","USD"),language:setting(c,"language","en"),idle_minutes:setting(c,"idle_minutes","10").parse().unwrap_or(10).clamp(1,240),zoom:setting(c,"zoom","1").parse::<f64>().unwrap_or(1.0).clamp(0.8,1.5),contrast:setting(c,"contrast","0")=="1",reduce_transparency:setting(c,"reduce_transparency","0")=="1",opencode_timer:setting(c,"opencode_timer","0")=="1" } }
 fn range_default() -> (String,String) { let n=Local::now().naive_local().date(); let a=NaiveDate::from_ymd_opt(n.year(),n.month(),1).unwrap();let b=if n.month()==12{NaiveDate::from_ymd_opt(n.year()+1,1,1).unwrap()}else{NaiveDate::from_ymd_opt(n.year(),n.month()+1,1).unwrap()};(format!("{a} 00:00:00"),format!("{b} 00:00:00")) }
 fn range_or_default(start:Option<String>,end:Option<String>)->(String,String){let(d1,d2)=range_default();(start.unwrap_or(d1),end.unwrap_or(d2))}
-// one_running_timer guarantees at most one row. Materialize it once instead of
-// probing the task history index separately for each task.
+// A task can have multiple sessions. Keep one row per task.
 fn all_tasks(c: &Connection) -> Result<Vec<Task>, String> {
     let mut q = c
         .prepare(
@@ -97,7 +97,7 @@ fn all_tasks(c: &Connection) -> Result<Vec<Task>, String> {
             CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END
        FROM tasks t JOIN projects p ON p.id=t.project_id
        LEFT JOIN folders f ON f.id=t.folder_id
-       LEFT JOIN (SELECT id,task_id,source FROM entries WHERE end IS NULL LIMIT 1) r
+       LEFT JOIN (SELECT MAX(id) id,task_id,source FROM entries WHERE end IS NULL GROUP BY task_id) r
               ON r.task_id=t.id
       ORDER BY p.name,f.name,t.name",
         )
@@ -192,20 +192,21 @@ fn hierarchy(c:&Connection,tasks:&[Task])->Result<Vec<Project>,String>{
   Ok(result)
 }
 fn usages(c:&Connection,start:&str,end:&str)->Result<Vec<Usage>,String>{let mut q=c.prepare("SELECT p.name,u.provider,u.model,SUM(u.input),SUM(u.output),SUM(u.cached) FROM usage u JOIN projects p ON p.id=u.project_id WHERE u.day>=substr(?,1,10) AND u.day<substr(?,1,10) GROUP BY p.id,u.provider,u.model ORDER BY p.name,u.provider,u.model").map_err(|e|e.to_string())?;let rows=q.query_map(params![start,end],|r|{let i=r.get(3)?;let o=r.get(4)?;let ca=r.get(5)?;Ok(Usage{project:r.get(0)?,provider:r.get(1)?,model:r.get(2)?,input:i,output:o,cached:ca,total:i+o+ca})}).map_err(|e|e.to_string())?;rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())}
-fn running_entry(c:&Connection)->Result<Option<Entry>,String>{
-    c.query_row(
+fn active_entries(c:&Connection,at:&str)->Result<Vec<Entry>,String>{
+    let mut q=c.prepare(
         "SELECT e.id,e.task_id,t.name,p.name,COALESCE(f.color,p.color),f.name,e.start,e.source,
           CASE WHEN COALESCE(f.billable,1)=0 THEN 0 ELSE COALESCE(f.rate,p.rate,0) END
          FROM entries e JOIN tasks t ON t.id=e.task_id JOIN projects p ON p.id=t.project_id
-         LEFT JOIN folders f ON f.id=t.folder_id WHERE e.end IS NULL",
-        [], |r| {
+         LEFT JOIN folders f ON f.id=t.folder_id WHERE e.end IS NULL ORDER BY (e.session='') DESC,e.id DESC").map_err(|e|e.to_string())?;
+    let rows=q.query_map([], |r| {
             let start:String=r.get(6)?;
-            let seconds=seconds(&start,None);
+            let seconds=seconds(&start,Some(at));
             let rate:f64=r.get(8)?;
             Ok(Entry{id:r.get(0)?,task_id:r.get(1)?,task:r.get(2)?,project:r.get(3)?,
                 color:r.get(4)?,folder:r.get(5)?,start,end:None,seconds,
                 rate,amount:seconds as f64*rate/3600.0,source:r.get(7)?})
-        }).optional().map_err(|e|e.to_string())
+        }).map_err(|e|e.to_string())?;
+    rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
 }
 fn change_seq(c:&Connection)->Result<i64,String>{c.query_row("SELECT COALESCE(MAX(seq),0) FROM changes",[],|r|r.get(0)).map_err(|e|e.to_string())}
 /// Only the rows named by the change log are re-read. Anything that affects the
@@ -217,7 +218,7 @@ fn changes_since(c:&Connection,since:i64,start:&str,end:&str)->Result<ChangePatc
     // the next poll picks it up; pruning can never hide an unseen range.
     let tx=c.unchecked_transaction().map_err(|e|e.to_string())?;
     let max=change_seq(&tx)?;
-    let full=|seq:i64| ChangePatch{full:true,change_seq:seq,entries:Vec::new(),deleted:Vec::new(),running:None,usage_changed:false};
+    let full=|seq:i64| ChangePatch{full:true,change_seq:seq,entries:Vec::new(),deleted:Vec::new(),active:vec![],running:None,usage_changed:false};
     if since<=0||since>max{return Ok(full(max))}
     let min:i64=tx.query_row("SELECT COALESCE(MIN(seq),0) FROM changes",[],|r|r.get(0)).map_err(|e|e.to_string())?;
     if since<min.saturating_sub(1){return Ok(full(max))}
@@ -251,7 +252,8 @@ fn changes_since(c:&Connection,since:i64,start:&str,end:&str)->Result<ChangePatc
         entries=mapped.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;
     }
     let deleted=ids.into_iter().filter(|id|!entries.iter().any(|entry|entry.id==*id)).collect();
-    Ok(ChangePatch{full:false,change_seq:max,entries,deleted,running:running_entry(&tx)?,usage_changed})
+    let active=active_entries(&tx,&now())?;
+    Ok(ChangePatch{full:false,change_seq:max,entries,deleted,running:active.first().cloned(),active,usage_changed})
 }
 #[tauri::command] async fn snapshot_since(since:i64,start:String,end:String)->Result<ChangePatch,String>{
     tauri::async_runtime::spawn_blocking(move||{let c=db()?;changes_since(&c,since,&start,&end)}).await.map_err(|e|e.to_string())?
@@ -272,16 +274,17 @@ async fn snapshot(start:Option<String>,end:Option<String>,usage:Option<bool>)->R
         task.seconds=totals.get(&task.id).copied().unwrap_or_default();
         task.amount=task.seconds as f64*task.rate/3600.0;
     }
-    let running=running_entry(&tx)?;
+    let active=active_entries(&tx,&now())?;
+    let parallel=if usage.unwrap_or(true){parallel::measure(&entries,&a)}else{Default::default()};
     let projects=hierarchy(&tx,&tasks)?;
     let usage=if usage.unwrap_or(true){usages(&tx,&a,&b)?}else{Vec::new()};
     let settings=read_settings(&tx);
     let change_seq=change_seq(&tx)?;
-    Ok(Snapshot{projects,tasks,entries,usage,running,start:a,end:b,settings,change_seq})
+    Ok(Snapshot{projects,tasks,entries,usage,parallel,running:active.first().cloned(),active,start:a,end:b,settings,change_seq})
 }
 #[derive(Serialize,Clone)] struct Totals { seconds:i64, amount:f64 }
 impl Totals{fn add(&mut self,seconds:i64,rate:f64){self.seconds+=seconds;self.amount+=seconds as f64*rate/3600.0;}}
-#[derive(Serialize)] struct PopoverSnapshot { tasks:Vec<Task>, recent:Vec<Task>, running:Option<Entry>, today:Totals, week:Totals, month:Totals, start:String, end:String, settings:Settings }
+#[derive(Serialize)] struct PopoverSnapshot { tasks:Vec<Task>, recent:Vec<Task>, active:Vec<Entry>,running:Option<Entry>, today:Totals, week:Totals, month:Totals, start:String, end:String, settings:Settings }
 fn fmt_dt(value:NaiveDateTime)->String{value.format("%Y-%m-%d %H:%M:%S").to_string()}
 #[derive(Clone,Copy)]
 struct PopoverBounds{today:NaiveDateTime,week:NaiveDateTime,month:NaiveDateTime,next_week:NaiveDateTime,next_month:NaiveDateTime}
@@ -324,14 +327,9 @@ fn popover_data_at(c:&Connection,now:NaiveDateTime)->Result<PopoverSnapshot,Stri
   drop(q);
   drop(by_id);
   let recent=recent_ids.into_iter().filter_map(|id|tasks.iter().find(|task|task.id==id).cloned()).collect();
-  let running=tasks.iter().find(|task|task.running).and_then(|task|{
-    c.query_row("SELECT id,start,source FROM entries WHERE end IS NULL",[],|r|{
-      let start:String=r.get(1)?;let seconds=dt(&start).map(|at|(now-at).num_seconds().max(0)).unwrap_or(0);
-      Ok(Entry{id:r.get(0)?,task_id:task.id,task:task.name.clone(),project:task.project.clone(),folder:task.folder.clone(),color:task.color.clone(),start,end:None,seconds,rate:task.rate,amount:seconds as f64*task.rate/3600.0,source:r.get(2)?})
-    }).optional().ok().flatten()
-  });
+  let active=active_entries(c,&fmt_dt(now))?;
   let settings=read_settings(c);
-  Ok(PopoverSnapshot{tasks,recent,running,today,week,month,start:fmt_dt(from),end:fmt_dt(to),settings})
+  Ok(PopoverSnapshot{tasks,recent,running:active.first().cloned(),active,today,week,month,start:fmt_dt(from),end:fmt_dt(to),settings})
 }
 fn popover_data()->Result<PopoverSnapshot,String>{let c=db()?;popover_data_at(&c,Local::now().naive_local())}
 #[tauri::command] async fn popover_snapshot()->Result<PopoverSnapshot,String>{tauri::async_runtime::spawn_blocking(popover_data).await.map_err(|e|e.to_string())?}
@@ -365,13 +363,13 @@ fn write_folder(c:&Connection,id:Option<i64>,project_id:i64,n:&str,color:Option<
 // A folder from another project is dropped, so a task moved to a new project leaves its old folder.
 fn write_task(c:&Connection,id:Option<i64>,project_id:i64,folder_id:Option<i64>,n:&str)->Result<i64,String>{if let Some(id)=id{c.execute("UPDATE tasks SET project_id=?1,folder_id=(SELECT id FROM folders WHERE id=?2 AND project_id=?1),name=?3 WHERE id=?4",params![project_id,folder_id,n,id]).map_err(|e|e.to_string())?;Ok(id)}else{c.execute("INSERT INTO tasks(project_id,folder_id,name) VALUES(?1,(SELECT id FROM folders WHERE id=?2 AND project_id=?1),?3)",params![project_id,folder_id,n]).map_err(|e|e.to_string())?;Ok(c.last_insert_rowid())}}
 #[tauri::command] fn delete_task(id:i64)->Result<(),String>{db()?.execute("DELETE FROM tasks WHERE id=?",[id]).map(|_|()).map_err(|e|e.to_string())}
-#[tauri::command] fn start_timer(task_id:i64)->Result<(),String>{let mut c=db()?;let tx=c.transaction().map_err(|e|e.to_string())?;let n=now();tx.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL",[&n]).map_err(|e|e.to_string())?;tx.execute("INSERT INTO entries(task_id,start,end,source,last_activity) VALUES(?,?,NULL,'manual',NULL)",params![task_id,n]).map_err(|e|e.to_string())?;tx.commit().map_err(|e|e.to_string())}
-#[tauri::command] fn stop_timer()->Result<(),String>{db()?.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL",[now()]).map(|_|()).map_err(|e|e.to_string())}
+#[tauri::command] fn start_timer(task_id:i64)->Result<(),String>{let mut c=db()?;let tx=c.transaction().map_err(|e|e.to_string())?;let n=now();tx.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL AND session=''",[&n]).map_err(|e|e.to_string())?;tx.execute("INSERT INTO entries(task_id,start,end,source,last_activity) VALUES(?,?,NULL,'manual',NULL)",params![task_id,n]).map_err(|e|e.to_string())?;tx.commit().map_err(|e|e.to_string())}
+#[tauri::command] fn stop_timer(id:i64)->Result<(),String>{db()?.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL AND id=?",params![now(),id]).map(|_|()).map_err(|e|e.to_string())}
 #[tauri::command] fn add_entry(task_id:i64,start:String,end:String)->Result<i64,String>{let(s,e)=clamp_entry(start,Some(end))?;let c=db()?;c.execute("INSERT INTO entries(task_id,start,end,source) VALUES(?,?,?,'manual')",params![task_id,s,e]).map_err(|e|e.to_string())?;Ok(c.last_insert_rowid())}
 #[tauri::command] fn update_entry(id:i64,task_id:i64,start:String,end:Option<String>)->Result<(),String>{let(s,e)=clamp_entry(start,end)?;db()?.execute("UPDATE entries SET task_id=?,start=?,end=? WHERE id=?",params![task_id,s,e,id]).map(|_|()).map_err(|e|e.to_string())}
 #[tauri::command] fn delete_entry(id:i64)->Result<(),String>{db()?.execute("DELETE FROM entries WHERE id=?",[id]).map(|_|()).map_err(|e|e.to_string())}
 #[tauri::command] fn save_setting(key:String,value:String)->Result<(),String>{let allowed=["theme","currency","language","idle_minutes","zoom","contrast","reduce_transparency","opencode_timer"];let qa_allowed=cfg!(debug_assertions)&&key=="qa_dense_scroll_proof";if !allowed.contains(&key.as_str())&&!qa_allowed{return Err("Unknown setting".into())}db()?.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,value]).map(|_|()).map_err(|e|e.to_string())?;if key=="opencode_timer"||key=="idle_minutes"{wake_maintenance()}Ok(())}
-#[tauri::command] fn export_csv(start:String,end:String)->Result<String,String>{let c=db()?;let entries=all_entries(&c,&start,&end)?;let currency=setting(&c,"currency","USD");let sep=if ["BRL","EUR","ARS","DE","FR"].contains(&currency.as_str()){";"}else{","};let mut out=vec![format!("Date{sep}Start time{sep}End time{sep}Project{sep}Folder{sep}Task{sep}Hours{sep}Amount ({currency})")];for e in entries{let vals=[e.start[..10].to_string(),e.start[11..].to_string(),e.end.as_deref().unwrap_or("").get(11..).unwrap_or("").to_string(),e.project,e.folder.unwrap_or_default(),e.task,format!("{:.2}",e.seconds as f64/3600.0),format!("{:.2}",e.amount)];out.push(vals.iter().map(|v|csv_field(v,sep)).collect::<Vec<_>>().join(sep));}Ok(out.join("\r\n")+"\r\n")}
+#[tauri::command] fn export_csv(start:String,end:String)->Result<String,String>{let c=db()?;let entries=all_entries(&c,&start,&end)?;let overlaps=parallel::measure(&entries,&start);let currency=setting(&c,"currency","USD");let sep=if ["BRL","EUR","ARS","DE","FR"].contains(&currency.as_str()){";"}else{","};let mut out=vec![format!("Date{sep}Start time{sep}End time{sep}Project{sep}Folder{sep}Task{sep}Hours{sep}Amount ({currency}){sep}Hours in parallel")];for e in entries{let vals=[e.start[..10].to_string(),e.start[11..].to_string(),e.end.as_deref().unwrap_or("").get(11..).unwrap_or("").to_string(),e.project,e.folder.unwrap_or_default(),e.task,format!("{:.2}",e.seconds as f64/3600.0),format!("{:.2}",e.amount),format!("{:.2}",overlaps.each.get(&e.id).copied().unwrap_or(0) as f64/3600.)];out.push(vals.iter().map(|v|csv_field(v,sep)).collect::<Vec<_>>().join(sep));}Ok(out.join("\r\n")+"\r\n")}
 fn csv_field(v:&str,sep:&str)->String{let v=if v.chars().next().map(|x|"=+-@\t\r".contains(x)).unwrap_or(false){format!("'{v}")}else{v.to_owned()};if v.contains(sep)||v.contains('"')||v.contains('\n')||v.contains('\r'){format!("\"{}\"",v.replace('"',"\"\""))}else{v}}
 #[tauri::command] async fn report(start:String,end:String)->Result<Snapshot,String>{snapshot(Some(start),Some(end),None).await}
 #[tauri::command] fn import_timemator(path:String)->Result<usize,String>{import_timemator_db(&path)}
@@ -384,7 +382,7 @@ fn insert_task(tx:&Transaction<'_>,pid:i64,fid:Option<i64>,name:&str)->Result<i6
 
 fn normalize_path(p:&str)->String{p.trim_end_matches(['\\','/']).replace('/',"\\").to_lowercase()}
 fn project_for_path(c:&Connection,path:&str)->Result<Option<(i64,String)>,String>{let cwd=normalize_path(path);let mut q=c.prepare("SELECT id,name,path FROM projects WHERE path<>''").map_err(|e|e.to_string())?;let rows=q.query_map([],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))).map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;Ok(rows.into_iter().filter(|(_,_,p)|{let root=normalize_path(p);cwd==root||cwd.starts_with(&(root+"\\"))}).max_by_key(|(_,_,p)|normalize_path(p).len()).map(|(i,n,_)|(i,n)))}
-#[tauri::command] fn heartbeat(cwd:&str)->Result<(),String>{let c=db()?;let(pid,_)=project_for_path(&c,cwd)?.ok_or_else(||format!("No TimeCounter project is linked to {cwd}"))?;let current=c.query_row("SELECT e.id,t.project_id,e.source FROM entries e JOIN tasks t ON t.id=e.task_id WHERE e.end IS NULL",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?))).optional().map_err(|e|e.to_string())?;let stamp=now();if let Some((entry,project,source))=current{if source=="manual"&&project!=pid{return Ok(())}if project==pid&&source=="claude"{c.execute("UPDATE entries SET last_activity=? WHERE id=?",params![stamp,entry]).map_err(|e|e.to_string())?;wake_maintenance();return Ok(())}c.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL",[&stamp]).map_err(|e|e.to_string())?;}let tid=c.query_row("SELECT t.id FROM tasks t WHERE t.project_id=? ORDER BY (SELECT MAX(start) FROM entries e WHERE e.task_id=t.id) DESC LIMIT 1",[pid],|r|r.get::<_,i64>(0)).optional().map_err(|e|e.to_string())?.unwrap_or_else(||{c.execute("INSERT INTO tasks(project_id,name) VALUES(?,'General')",[pid]).ok();c.last_insert_rowid()});c.execute("INSERT INTO entries(task_id,start,source,last_activity) VALUES(?,?,'claude',?)",params![tid,stamp,stamp]).map_err(|e|e.to_string())?;wake_maintenance();Ok(())}
+#[tauri::command] fn heartbeat(cwd:&str)->Result<(),String>{let c=db()?;let(pid,_)=project_for_path(&c,cwd)?.ok_or_else(||format!("No TimeCounter project is linked to {cwd}"))?;let current=c.query_row("SELECT e.id,t.project_id,e.source FROM entries e JOIN tasks t ON t.id=e.task_id WHERE e.end IS NULL AND e.session=''",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?))).optional().map_err(|e|e.to_string())?;let stamp=now();if let Some((entry,project,source))=current{if source!="claude"{return Ok(())}if project==pid&&source=="claude"{c.execute("UPDATE entries SET last_activity=? WHERE id=?",params![stamp,entry]).map_err(|e|e.to_string())?;wake_maintenance();return Ok(())}c.execute("UPDATE entries SET end=MAX(start,?) WHERE end IS NULL AND session=''",[&stamp]).map_err(|e|e.to_string())?;}let tid=c.query_row("SELECT t.id FROM tasks t WHERE t.project_id=? ORDER BY (SELECT MAX(start) FROM entries e WHERE e.task_id=t.id) DESC LIMIT 1",[pid],|r|r.get::<_,i64>(0)).optional().map_err(|e|e.to_string())?.unwrap_or_else(||{c.execute("INSERT INTO tasks(project_id,name) VALUES(?,'General')",[pid]).ok();c.last_insert_rowid()});c.execute("INSERT INTO entries(task_id,start,source,last_activity) VALUES(?,?,'claude',?)",params![tid,stamp,stamp]).map_err(|e|e.to_string())?;wake_maintenance();Ok(())}
 fn stamp_ms(ms:i64)->String{Local.timestamp_millis_opt(ms).single().unwrap_or_else(Local::now).format("%Y-%m-%d %H:%M:%S").to_string()}
 fn ms_of(s:&str)->Option<i64>{dt(s).and_then(|n|Local.from_local_datetime(&n).single()).map(|d|d.timestamp_millis())}
 fn close_own_entry(c:&Connection,id:i64,start:&str,last:&str,now_ms:i64,idle_ms:i64)->Result<bool,String>{
@@ -423,7 +421,7 @@ fn reconcile_opencode_stop(c:&Connection,s:&mut OpenCodeState)->Result<(),String
  Ok(())
 }
 fn opencode_apply(c:&Connection,activity:Option<(i64,i64,String)>,now_ms:i64,idle_ms:i64,mut s:OpenCodeState)->Result<OpenCodeState,String>{
- let running=c.query_row("SELECT e.id,e.source,t.project_id,e.start,coalesce(e.last_activity,e.start) FROM entries e JOIN tasks t ON t.id=e.task_id WHERE e.end IS NULL",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))).optional().map_err(|e|e.to_string())?;
+ let running=c.query_row("SELECT e.id,e.source,t.project_id,e.start,coalesce(e.last_activity,e.start) FROM entries e JOIN tasks t ON t.id=e.task_id WHERE e.end IS NULL ORDER BY (e.session='') DESC",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))).optional().map_err(|e|e.to_string())?;
  let Some((pid,at,_))=activity else{
   if let Some((id,source,_,start,last))=running{if source=="opencode"&&close_own_entry(c,id,&start,&last,now_ms,idle_ms)?{s.cursor=s.cursor.max(ms_of(&last).unwrap_or(0));s.entry=None}}
   return Ok(s)
@@ -474,8 +472,11 @@ fn maintenance_worker(){std::thread::spawn(||{
   let mut active=false;
   if let Ok(c)=db(){
    let limit=setting(&c,"idle_minutes","10").parse::<i64>().unwrap_or(10).clamp(1,240);
-   let running=c.query_row("SELECT id,start,last_activity FROM entries WHERE end IS NULL AND source IN ('claude','codex','opencode')",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?))).optional().ok().flatten();
-   if let Some((id,start,last))=running{
+   let running=c.prepare("SELECT id,start,last_activity FROM entries WHERE end IS NULL AND source IN ('claude','codex','opencode')").and_then(|mut q|{
+     let rows=q.query_map([],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?)))?;
+     rows.collect::<Result<Vec<_>,_>>()
+   }).unwrap_or_default();
+   for (id,start,last) in running{
     active=true;
     if let Some(last)=last{if let Some(when)=dt(&last){if Local::now().naive_local()-when>Duration::minutes(limit){if last<=start{let _=c.execute("DELETE FROM entries WHERE id=? AND end IS NULL AND last_activity=?",params![id,last]);}else{let _=c.execute("UPDATE entries SET end=? WHERE id=? AND end IS NULL AND last_activity=?",params![last,id,last]);}}}}}
    if let Ok(enabled)=opencode_auto_tick(&c){active=active||enabled}
@@ -844,7 +845,7 @@ mod tests{
   let c=Connection::open_in_memory().unwrap();
   c.execute_batch("CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT,color TEXT,rate REAL,path TEXT);
    CREATE TABLE tasks(id INTEGER PRIMARY KEY,project_id INTEGER,folder_id INTEGER,name TEXT);
-   CREATE TABLE entries(id INTEGER PRIMARY KEY,task_id INTEGER,start TEXT,end TEXT,source TEXT,last_activity TEXT);
+   CREATE TABLE entries(id INTEGER PRIMARY KEY,task_id INTEGER,start TEXT,end TEXT,source TEXT,last_activity TEXT,session TEXT DEFAULT '');
    CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
    INSERT INTO projects VALUES(10,'Studio','blue',0,'C:/Studio');
    INSERT INTO tasks VALUES(20,10,NULL,'General');").unwrap();
@@ -956,7 +957,7 @@ mod popover_backend_tests {
     c.execute_batch("CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT,color TEXT,rate REAL,path TEXT);
       CREATE TABLE folders(id INTEGER PRIMARY KEY,project_id INTEGER,name TEXT,color TEXT,rate REAL,billable INTEGER);
       CREATE TABLE tasks(id INTEGER PRIMARY KEY,project_id INTEGER,folder_id INTEGER,name TEXT);
-      CREATE TABLE entries(id INTEGER PRIMARY KEY,task_id INTEGER,start TEXT,end TEXT,source TEXT,last_activity TEXT);
+      CREATE TABLE entries(id INTEGER PRIMARY KEY,task_id INTEGER,start TEXT,end TEXT,source TEXT,last_activity TEXT,session TEXT DEFAULT '');
       CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
       INSERT INTO projects VALUES(10,'Studio','blue',60,''),(11,'Lab','red',0,'');
       INSERT INTO folders VALUES(30,10,'Deep','green',120,1),(31,10,'Free','gray',NULL,0);

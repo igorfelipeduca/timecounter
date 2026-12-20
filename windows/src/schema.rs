@@ -4,8 +4,8 @@
 pub const SQL: &str = "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,color TEXT NOT NULL DEFAULT 'blue',rate REAL NOT NULL DEFAULT 0,path TEXT NOT NULL DEFAULT '',created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,name TEXT NOT NULL,color TEXT,rate REAL,billable INTEGER NOT NULL DEFAULT 1,UNIQUE(project_id,name));
       CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,name TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(project_id,folder_id,name));
-      CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY,task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,start TEXT NOT NULL,end TEXT,source TEXT NOT NULL DEFAULT 'manual',last_activity TEXT);
-      CREATE UNIQUE INDEX IF NOT EXISTS one_running_timer ON entries((1)) WHERE end IS NULL;
+      CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY,task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,start TEXT NOT NULL,end TEXT,source TEXT NOT NULL DEFAULT 'manual',last_activity TEXT,session TEXT NOT NULL DEFAULT '');
+      CREATE UNIQUE INDEX IF NOT EXISTS one_running_timer ON entries(session) WHERE end IS NULL;
       CREATE INDEX IF NOT EXISTS entries_task_period ON entries(task_id,start);
       CREATE INDEX IF NOT EXISTS entries_start ON entries(start);
       CREATE INDEX IF NOT EXISTS entries_carryover ON entries(start)
@@ -37,7 +37,7 @@ pub const SQL: &str = "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KE
       CREATE TRIGGER IF NOT EXISTS usage_change_u AFTER UPDATE ON usage BEGIN INSERT INTO changes(entity,op,row_id) VALUES('usage','u',new.id); DELETE FROM changes WHERE seq <= (SELECT max(seq)-100 FROM changes); END;
       CREATE TRIGGER IF NOT EXISTS usage_change_d AFTER DELETE ON usage BEGIN INSERT INTO changes(entity,op,row_id) VALUES('usage','d',old.id); DELETE FROM changes WHERE seq <= (SELECT max(seq)-100 FROM changes); END;";
 
-pub const VERSION: i32 = 4;
+pub const VERSION: i32 = 5;
 
 pub fn ready(c: &rusqlite::Connection) -> bool {
     version(c) >= VERSION
@@ -59,7 +59,18 @@ pub fn init(c: &rusqlite::Connection) -> Result<(), String> {
         c.execute_batch("DROP TRIGGER IF EXISTS settings_change_i; DROP TRIGGER IF EXISTS settings_change_u; DROP TRIGGER IF EXISTS settings_change_d;")
             .map_err(|e| e.to_string())?;
     }
+    let migrate:bool = c.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('entries')) AND NOT EXISTS(SELECT 1 FROM pragma_table_info('entries') WHERE name='session')", [], |r|r.get(0)).map_err(|e|e.to_string())?;
+    if migrate {
+        c.execute_batch("DROP INDEX IF EXISTS one_running_timer;
+            ALTER TABLE entries ADD COLUMN session TEXT NOT NULL DEFAULT '';")
+            .map_err(|e|e.to_string())?;
+    }
     c.execute_batch(SQL).map_err(|e| e.to_string())?;
+    if migrate && c.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('entries') WHERE name='source')",[],|r|r.get::<_,bool>(0)).map_err(|e|e.to_string())? {
+        c.execute_batch("UPDATE entries SET session=source||':'||COALESCE((SELECT NULLIF(value,'') FROM settings WHERE key='active_agent_session'),'default')
+            WHERE end IS NULL AND source IN ('claude','codex');
+            DELETE FROM settings WHERE key='active_agent_session';").map_err(|e|e.to_string())?;
+    }
     let has_folder: bool = c
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('usage') WHERE name='folder')",
@@ -99,7 +110,7 @@ pub fn ensure(c: &rusqlite::Connection) -> Result<bool, String> {
         return Ok(false);
     }
     c.execute_batch("PRAGMA journal_mode=WAL;").map_err(|e| e.to_string())?;
-    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
     init(&tx)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(true)

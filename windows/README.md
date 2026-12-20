@@ -70,6 +70,21 @@ From the extracted folder, try a short session in PowerShell.
 .\TimeCounterCLI.exe stop
 ```
 
+### Parallel timers and history (0.2.0)
+
+A manual timer and separate Claude Code sessions can run together, even on the same task. Open the tray to stop one entry by its number. Reports show elapsed clock time and parallel hours per project. The CSV includes parallel hours for each entry. If two tasks run for the same hour, both keep their full hour and the elapsed time is one hour.
+
+The CLI and MCP server read `CLAUDE_CODE_SESSION_ID`. Hooks use the event’s session ID first. A hook joins manual work in the same project instead of starting a duplicate. After the last activity, the idle limit closes the session at that activity. Use `stop` to end it immediately.
+
+```powershell
+.\TimeCounterCLI.exe entries -p "Work" -n 5
+.\TimeCounterCLI.exe add "Review" -p "Work" --start "2026-12-14 14:30" --end 15:00
+.\TimeCounterCLI.exe edit 262 --end now
+.\TimeCounterCLI.exe delete 262
+```
+
+Replace 262 with the number from `entries`. Times accept `now`, local clock times, local dates with times and ISO 8601. An edit preserves a running entry unless you supply an end time. Before upgrading, quit the tray app and back up `%APPDATA%\TimeCounter`. Keep the two executables from the same release together.
+
 Use `projects` to list projects, `usage` to view token totals and `import-timemator "C:\path\to\database.sqlite"` to import completed entries.
 
 For OpenCode or another agent with shell access, use the full path so the command works from the project directory. For example, if you extracted the ZIP to `C:\Tools\TimeCounter`, the agent can check the timer with this PowerShell command.

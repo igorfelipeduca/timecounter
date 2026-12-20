@@ -231,6 +231,14 @@ pub(super) fn history(c: &Connection, args: &[String]) -> ResultText {
         if !rest.is_empty() {
             return Err("Usage: entries [-p project] [-n count]".into());
         }
+        if let Some(name) = project {
+            let exists: bool = c
+                .query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE name=? COLLATE NOCASE)", [name], |r| r.get(0))
+                .map_err(err)?;
+            if !exists {
+                return Err(format!("Project '{name}' not found"));
+            }
+        }
         let limit = flags
             .get("-n")
             .unwrap_or(&"10")
@@ -258,7 +266,8 @@ pub(super) fn history(c: &Connection, args: &[String]) -> ResultText {
     let now = stamp();
     let msg = if cmd == "add" {
         let name = rest.join(" ");
-        if name.trim().is_empty() {
+        let name = name.trim();
+        if name.is_empty() {
             return Err("Specify the task name".into());
         }
         let a = parse(flags.get("--start").ok_or("Missing --start")?, &now)?;
@@ -266,7 +275,7 @@ pub(super) fn history(c: &Connection, args: &[String]) -> ResultText {
         if b <= a {
             return Err("End must follow start".into());
         }
-        let tid = task(&tx, project_id(&tx, project.unwrap_or(""))?, &name)?;
+        let tid = task(&tx, project_id(&tx, project.unwrap_or(""))?, name)?;
         tx.execute(
             "INSERT INTO entries(task_id,start,end) VALUES(?,?,?)",
             params![tid, a, b],
